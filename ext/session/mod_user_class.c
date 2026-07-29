@@ -71,7 +71,11 @@ PHP_METHOD(SessionHandler, close)
 	// could result in memory leaks or other nasties
 	zend_parse_parameters_none();
 
-	PS_SANITY_CHECK_IS_OPEN;
+	if (!PS(mod_user_is_open)) {
+		PS_SANITY_CHECK;
+		php_error_docref(NULL, E_WARNING, "Parent session handler is not open");
+		RETURN_FALSE;
+	}
 
 	PS(mod_user_is_open) = 0;
 

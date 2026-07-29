@@ -23,26 +23,38 @@ const ps_module ps_mod_user = {
 };
 
 
-static void ps_call_handler(zval *func, int argc, zval *argv, zval *retval)
+static bool ps_call_handler(zval *func, int argc, zval *argv, zval *retval)
 {
 	int i;
+	bool called = !PS(in_save_handler);
 	if (PS(in_save_handler)) {
-		PS(in_save_handler) = 0;
 		ZVAL_UNDEF(retval);
 		php_error_docref(NULL, E_WARNING, "Cannot call session save handler in a recursive manner");
 	} else {
+		bool bailout = false;
 		PS(in_save_handler) = 1;
-		if (call_user_function(NULL, NULL, func, retval, argc, argv) == FAILURE) {
-			zval_ptr_dtor(retval);
-			ZVAL_UNDEF(retval);
-		} else if (Z_ISUNDEF_P(retval)) {
-			ZVAL_NULL(retval);
-		}
+		zend_try {
+			if (call_user_function(NULL, NULL, func, retval, argc, argv) == FAILURE) {
+				zval_ptr_dtor(retval);
+				ZVAL_UNDEF(retval);
+			} else if (Z_ISUNDEF_P(retval)) {
+				ZVAL_NULL(retval);
+			}
+		} zend_catch {
+			bailout = true;
+		} zend_end_try();
 		PS(in_save_handler) = 0;
+		if (bailout) {
+			for (i = 0; i < argc; i++) {
+				zval_ptr_dtor(&argv[i]);
+			}
+			zend_bailout();
+		}
 	}
 	for (i = 0; i < argc; i++) {
 		zval_ptr_dtor(&argv[i]);
 	}
+	return called;
 }
 
 #define PSF(a) PS(mod_user_names).ps_##a
@@ -90,8 +102,9 @@ PS_OPEN_FUNC(user)
 	ZVAL_STRING(&args[0], (char*)save_path);
 	ZVAL_STRING(&args[1], (char*)session_name);
 
+	bool called;
 	zend_try {
-		ps_call_handler(&PSF(open), 2, args, &retval);
+		called = ps_call_handler(&PSF(open), 2, args, &retval);
 	} zend_catch {
 		PS(session_status) = php_session_none;
 		if (!Z_ISUNDEF(retval)) {
@@ -100,7 +113,9 @@ PS_OPEN_FUNC(user)
 		zend_bailout();
 	} zend_end_try();
 
-	PS(mod_user_implemented) = 1;
+	if (called) {
+		PS(mod_user_implemented) = 1;
+	}
 
 	ret = verify_bool_return_type_userland_calls(&retval);
 	zval_ptr_dtor(&retval);
@@ -120,13 +135,16 @@ PS_CLOSE_FUNC(user)
 		return SUCCESS;
 	}
 
+	bool called = true;
 	zend_try {
-		ps_call_handler(&PSF(close), 0, NULL, &retval);
+		called = ps_call_handler(&PSF(close), 0, NULL, &retval);
 	} zend_catch {
 		bailout = 1;
 	} zend_end_try();
 
-	PS(mod_user_implemented) = 0;
+	if (called) {
+		PS(mod_user_implemented) = 0;
+	}
 
 	if (bailout) {
 		if (!Z_ISUNDEF(retval)) {

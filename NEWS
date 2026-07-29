@@ -165,6 +165,9 @@ PHP                                                                        NEWS
     cookie when no file was uploaded. (Ho Hoang Phu)
   . Fixed bug GH-26085 (NULL dereference in upload progress when
     session.serialize_handler is invalid). (br1p4v3s1, lazerg)
+  . Fixed a save handler close() method being able to start a new session
+    during session_write_close() that was then silently discarded, and
+    recursive calls leaving the session file locked. (Ilia Alshanetsky)
 
 - SQLite3:
   . Fixed bug GH-26084 (Out-of-bounds read in the authorizer for short ATTACH
