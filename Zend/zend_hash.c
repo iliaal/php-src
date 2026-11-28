@@ -3490,10 +3490,11 @@ ZEND_ATTRIBUTE_NONNULL ZEND_API bool ZEND_FASTCALL _zend_handle_numeric_str_ex(c
 	     *tmp > '2')) { /* overflow */
 		return 0;
 	}
-	*idx = (*tmp - '0');
+	zend_ulong val = *tmp - '0';
 	while (1) {
 		++tmp;
 		if (tmp == end) {
+			*idx = val;
 			if (*key == '-') {
 				if (*idx-1 > ZEND_LONG_MAX) { /* overflow */
 					return 0;
@@ -3505,7 +3506,7 @@ ZEND_ATTRIBUTE_NONNULL ZEND_API bool ZEND_FASTCALL _zend_handle_numeric_str_ex(c
 			return 1;
 		}
 		if (*tmp <= '9' && *tmp >= '0') {
-			*idx = (*idx * 10) + (*tmp - '0');
+			val = (val * 10) + (*tmp - '0');
 		} else {
 			return 0;
 		}
