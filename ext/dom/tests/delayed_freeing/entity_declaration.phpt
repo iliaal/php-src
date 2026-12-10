@@ -24,8 +24,8 @@ if (strcmp($entity1->nodeName, $entity2->nodeName) < 0) {
 var_dump($entity1->nodeName, $entity1->parentNode->nodeName);
 var_dump($entity2->nodeName, $entity2->parentNode->nodeName);
 $doc->removeChild($doc->doctype);
-var_dump($entity1->nodeName, $entity1->parentNode);
-var_dump($entity2->nodeName, $entity2->parentNode);
+var_dump($entity1->nodeName, $entity1->parentNode->nodeName, $entity1->parentNode->isConnected);
+var_dump($entity2->nodeName, $entity2->parentNode->nodeName, $entity2->parentNode->isConnected);
 ?>
 --EXPECT--
 string(4) "test"
@@ -33,6 +33,8 @@ string(5) "books"
 string(7) "myimage"
 string(5) "books"
 string(4) "test"
-NULL
+string(5) "books"
+bool(false)
 string(7) "myimage"
-NULL
+string(5) "books"
+bool(false)

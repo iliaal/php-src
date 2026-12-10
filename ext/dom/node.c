@@ -841,9 +841,56 @@ void dom_set_document_ref_pointers(xmlNodePtr node, php_libxml_ref_obj *document
 	}
 
 	xmlNodePtr base = node;
+	if (base->type == XML_ENTITY_REF_NODE) {
+		return;
+	}
 	node = node->children;
 	while (node != NULL && dom_set_document_ref_pointers_node(node, document)) {
 		node = php_dom_next_in_tree_order(node, base);
+	}
+}
+
+void php_dom_unlink_node(php_libxml_ref_obj *document, xmlNodePtr node)
+{
+	xmlUnlinkNode(node);
+	if (UNEXPECTED(node->type == XML_DTD_NODE) && php_libxml_keep_removed_dtd(document, (xmlDtdPtr) node)) {
+		php_libxml_sync_entity_references((xmlNodePtr) node->doc, node->doc);
+	}
+}
+
+void php_dom_refresh_entity_references_after_insertion(php_libxml_ref_obj *document, xmlNodePtr first, xmlNodePtr last)
+{
+	if (first == NULL || first->doc == NULL) {
+		return;
+	}
+
+	xmlDocPtr doc = first->doc;
+	if (UNEXPECTED(first->type == XML_DTD_NODE) && first->parent == (xmlNodePtr) doc) {
+		if (doc->intSubset == NULL) {
+			doc->intSubset = (xmlDtdPtr) first;
+		}
+		php_libxml_sync_entity_references((xmlNodePtr) doc, doc);
+		return;
+	}
+
+	if (first == last && first->type != XML_ELEMENT_NODE && first->type != XML_ATTRIBUTE_NODE && first->type != XML_ENTITY_REF_NODE) {
+		return;
+	}
+
+	if ((document == NULL || (document->removed_dtds == NULL && document->dtd_move_destinations == NULL))
+		&& (doc->intSubset == NULL || doc->intSubset->entities == NULL)
+		&& (doc->extSubset == NULL || doc->extSubset->entities == NULL)) {
+		return;
+	}
+	if (!php_dom_is_node_connected(first)) {
+		return;
+	}
+
+	for (xmlNodePtr node = first; ; node = node->next) {
+		php_libxml_sync_entity_references(node, doc);
+		if (node == last) {
+			break;
+		}
 	}
 }
 
@@ -875,6 +922,7 @@ static xmlNodePtr dom_insert_fragment(xmlNodePtr nodep, xmlNodePtr prevsib, xmlN
 			node = node->next;
 		}
 
+		php_dom_refresh_entity_references_after_insertion(intern->document, newchild, fragment->last);
 		fragment->children = NULL;
 		fragment->last = NULL;
 	}
@@ -958,14 +1006,16 @@ static void dom_node_insert_before_legacy(zval *return_value, zval *ref, dom_obj
 
 	if (child->doc == NULL && parentp->doc != NULL) {
 		xmlSetTreeDoc(child, parentp->doc);
+		php_libxml_sync_entity_references(child, parentp->doc);
 		dom_set_document_ref_pointers(child, intern->document);
 	}
 
+	bool is_fragment = child->type == XML_DOCUMENT_FRAG_NODE;
 	php_libxml_invalidate_node_list_cache(intern->document);
 
 	if (refp != NULL) {
 		if (child->parent != NULL) {
-			xmlUnlinkNode(child);
+			php_dom_unlink_node(intern->document, child);
 		}
 
 		if (child->type == XML_TEXT_NODE && (refp->type == XML_TEXT_NODE ||
@@ -1017,7 +1067,7 @@ static void dom_node_insert_before_legacy(zval *return_value, zval *ref, dom_obj
 		}
 	} else {
 		if (child->parent != NULL){
-			xmlUnlinkNode(child);
+			php_dom_unlink_node(intern->document, child);
 		}
 		if (child->type == XML_TEXT_NODE && parentp->last != NULL && parentp->last->type == XML_TEXT_NODE) {
 			child->parent = parentp;
@@ -1064,6 +1114,9 @@ static void dom_node_insert_before_legacy(zval *return_value, zval *ref, dom_obj
 		}
 	}
 
+	if (!is_fragment) {
+		php_dom_refresh_entity_references_after_insertion(intern->document, new_child, new_child);
+	}
 	DOM_RET_OBJ(new_child, intern);
 	return;
 cannot_add:
@@ -1273,6 +1326,7 @@ static void dom_node_replace_child(INTERNAL_FUNCTION_PARAMETERS, bool modern)
 
 	if (newchild->doc == NULL && nodep->doc != NULL) {
 		xmlSetTreeDoc(newchild, nodep->doc);
+		php_libxml_sync_entity_references(newchild, nodep->doc);
 		dom_set_document_ref_pointers(newchild, intern->document);
 	}
 
@@ -1281,7 +1335,7 @@ static void dom_node_replace_child(INTERNAL_FUNCTION_PARAMETERS, bool modern)
 		prevsib = oldchild->prev;
 		nextsib = oldchild->next;
 
-		xmlUnlinkNode(oldchild);
+		php_dom_unlink_node(intern->document, oldchild);
 
 		xmlNodePtr last = newchild->last;
 		newchild = dom_insert_fragment(nodep, prevsib, nextsib, newchild, intern);
@@ -1303,6 +1357,12 @@ static void dom_node_replace_child(INTERNAL_FUNCTION_PARAMETERS, bool modern)
 			}
 		} else if (replacedoctype) {
 			nodep->doc->intSubset = NULL;
+		}
+
+		if (oldchild->type == XML_DTD_NODE && php_libxml_keep_removed_dtd(intern->document, (xmlDtdPtr) oldchild)) {
+			php_libxml_sync_entity_references((xmlNodePtr) oldchild->doc, oldchild->doc);
+		} else {
+			php_dom_refresh_entity_references_after_insertion(intern->document, newchild, newchild);
 		}
 	}
 	php_libxml_invalidate_node_list_cache(intern->document);
@@ -1354,7 +1414,7 @@ static void dom_node_remove_child(INTERNAL_FUNCTION_PARAMETERS, zend_class_entry
 		RETURN_FALSE;
 	}
 
-	xmlUnlinkNode(child);
+	php_dom_unlink_node(intern->document, child);
 	php_libxml_invalidate_node_list_cache(intern->document);
 	DOM_RET_OBJ(child, intern);
 }
@@ -1390,11 +1450,13 @@ static void dom_node_append_child_legacy(zval *return_value, dom_object *intern,
 
 	if (child->doc == NULL && nodep->doc != NULL) {
 		xmlSetTreeDoc(child, nodep->doc);
+		php_libxml_sync_entity_references(child, nodep->doc);
 		dom_set_document_ref_pointers(child, intern->document);
 	}
 
+	bool is_fragment = child->type == XML_DOCUMENT_FRAG_NODE;
 	if (child->parent != NULL){
-		xmlUnlinkNode(child);
+		php_dom_unlink_node(intern->document, child);
 	}
 
 	if (child->type == XML_TEXT_NODE && nodep->last != NULL && nodep->last->type == XML_TEXT_NODE) {
@@ -1449,6 +1511,9 @@ static void dom_node_append_child_legacy(zval *return_value, dom_object *intern,
 		dom_reconcile_ns(nodep->doc, new_child);
 	}
 
+	if (!is_fragment) {
+		php_dom_refresh_entity_references_after_insertion(intern->document, new_child, new_child);
+	}
 	php_libxml_invalidate_node_list_cache(intern->document);
 
 	DOM_RET_OBJ(new_child, intern);

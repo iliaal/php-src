@@ -95,7 +95,7 @@ static zend_long dom_map_get_nodes_length(dom_nnodemap_object *map)
 	zend_long count = 0;
 	xmlNodePtr nodep = dom_object_get_node(map->baseobj);
 	if (nodep) {
-		for (xmlNodePtr curnode = dom_nodelist_iter_start_first_child(nodep); curnode; curnode = curnode->next) {
+		for (xmlNodePtr curnode = nodep->children; curnode; curnode = curnode->next) {
 			count++;
 		}
 	}
@@ -107,7 +107,7 @@ static zend_long dom_map_get_elements_length(dom_nnodemap_object *map)
 	zend_long count = 0;
 	xmlNodePtr nodep = dom_object_get_node(map->baseobj);
 	if (nodep) {
-		for (xmlNodePtr curnode = dom_nodelist_iter_start_first_child(nodep); curnode; curnode = curnode->next) {
+		for (xmlNodePtr curnode = nodep->children; curnode; curnode = curnode->next) {
 			if (curnode->type == XML_ELEMENT_NODE) {
 				count++;
 			}
@@ -267,7 +267,7 @@ static void dom_map_get_nodes_item(dom_nnodemap_object *map, zend_long index, zv
 	xmlNodePtr itemnode = NULL;
 	if (nodep && index >= 0) {
 		dom_node_idx_pair start_point = dom_obj_map_get_start_point(map, nodep, index);
-		itemnode = start_point.node ? start_point.node : dom_nodelist_iter_start_first_child(nodep);
+		itemnode = start_point.node ? start_point.node : nodep->children;
 		for (; start_point.index > 0 && itemnode; itemnode = itemnode->next, start_point.index--);
 	}
 	dom_ret_node_to_zobj(map, itemnode, return_value);

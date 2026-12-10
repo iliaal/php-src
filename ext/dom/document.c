@@ -1097,6 +1097,10 @@ static void php_dom_transfer_document_ref(xmlNodePtr node, php_libxml_ref_obj *n
 	xmlNodePtr base = node;
 	php_dom_transfer_document_ref_single_aux(base, new_document);
 
+	if (base->type == XML_ENTITY_REF_NODE) {
+		return;
+	}
+
 	node = node->children;
 	while (node != NULL) {
 		php_dom_transfer_document_ref_single_aux(node, new_document);
@@ -1187,6 +1191,7 @@ bool php_dom_adopt_node(xmlNodePtr nodep, dom_object *dom_object_new_document, x
 		libxml_fixup_name_and_content_outer(old_doc, new_document, nodep);
 #endif
 
+		php_libxml_sync_entity_references(nodep, new_document);
 		php_dom_transfer_document_ref(nodep, dom_object_new_document->document);
 	} else {
 		xmlUnlinkNode(nodep);

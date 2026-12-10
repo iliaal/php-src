@@ -31,6 +31,8 @@
 #include "dom_properties.h"
 #include "token_list.h"
 #include "zend_interfaces.h"
+#include "zend_ptr_stack.h"
+#include "zend_stack.h"
 
 #include "ext/standard/info.h"
 
@@ -114,7 +116,6 @@ static HashTable dom_modern_documentfragment_prop_handlers;
 static HashTable dom_node_prop_handlers;
 static HashTable dom_modern_node_prop_handlers;
 static HashTable dom_entity_reference_prop_handlers;
-static HashTable dom_modern_entity_reference_prop_handlers;
 static HashTable dom_nodelist_prop_handlers;
 static HashTable dom_namednodemap_prop_handlers;
 static HashTable dom_characterdata_prop_handlers;
@@ -1308,23 +1309,14 @@ PHP_MINIT_FUNCTION(dom)
 
 	zend_hash_init(&dom_entity_reference_prop_handlers, 0, NULL, NULL, true);
 	zend_hash_merge(&dom_entity_reference_prop_handlers, &dom_node_prop_handlers, NULL, false);
-	DOM_OVERWRITE_PROP_HANDLER(&dom_entity_reference_prop_handlers, "firstChild", dom_entity_reference_child_read, NULL);
-	DOM_OVERWRITE_PROP_HANDLER(&dom_entity_reference_prop_handlers, "lastChild", dom_entity_reference_child_read, NULL);
-	DOM_OVERWRITE_PROP_HANDLER(&dom_entity_reference_prop_handlers, "textContent", dom_entity_reference_text_content_read, NULL);
-	DOM_OVERWRITE_PROP_HANDLER(&dom_entity_reference_prop_handlers, "childNodes", dom_entity_reference_child_nodes_read, NULL);
+	DOM_OVERWRITE_PROP_HANDLER(&dom_entity_reference_prop_handlers, "textContent", dom_node_text_content_read, NULL);
 	zend_hash_add_new_ptr(&classes, dom_entityreference_class_entry->name, &dom_entity_reference_prop_handlers);
 
 	dom_modern_entityreference_class_entry = register_class_Dom_EntityReference(dom_modern_node_class_entry);
 	dom_modern_entityreference_class_entry->create_object = dom_objects_new;
 	dom_modern_entityreference_class_entry->default_object_handlers = &dom_object_handlers;
 
-	zend_hash_init(&dom_modern_entity_reference_prop_handlers, 0, NULL, NULL, true);
-	zend_hash_merge(&dom_modern_entity_reference_prop_handlers, &dom_modern_node_prop_handlers, NULL, false);
-	DOM_OVERWRITE_PROP_HANDLER(&dom_modern_entity_reference_prop_handlers, "firstChild", dom_entity_reference_child_read, NULL);
-	DOM_OVERWRITE_PROP_HANDLER(&dom_modern_entity_reference_prop_handlers, "lastChild", dom_entity_reference_child_read, NULL);
-	DOM_OVERWRITE_PROP_HANDLER(&dom_modern_entity_reference_prop_handlers, "textContent", dom_entity_reference_text_content_read, NULL);
-	DOM_OVERWRITE_PROP_HANDLER(&dom_modern_entity_reference_prop_handlers, "childNodes", dom_modern_entity_reference_child_nodes_read, NULL);
-	zend_hash_add_new_ptr(&classes, dom_modern_entityreference_class_entry->name, &dom_modern_entity_reference_prop_handlers);
+	zend_hash_add_new_ptr(&classes, dom_modern_entityreference_class_entry->name, &dom_modern_node_prop_handlers);
 
 	dom_processinginstruction_class_entry = register_class_DOMProcessingInstruction(dom_node_class_entry);
 	dom_processinginstruction_class_entry->create_object = dom_objects_new;
@@ -1420,7 +1412,6 @@ PHP_MSHUTDOWN_FUNCTION(dom) /* {{{ */
 	zend_hash_destroy(&dom_node_prop_handlers);
 	zend_hash_destroy(&dom_modern_node_prop_handlers);
 	zend_hash_destroy(&dom_entity_reference_prop_handlers);
-	zend_hash_destroy(&dom_modern_entity_reference_prop_handlers);
 	zend_hash_destroy(&dom_namespace_node_prop_handlers);
 	zend_hash_destroy(&dom_nodelist_prop_handlers);
 	zend_hash_destroy(&dom_namednodemap_prop_handlers);
@@ -1757,6 +1748,33 @@ PHP_DOM_EXPORT bool php_dom_create_object(xmlNodePtr obj, zval *return_value, do
 }
 /* }}} end php_domobject_new */
 
+static php_libxml_ref_obj *dom_resolve_transferred_document(php_libxml_ref_obj *source, const xmlDoc *doc)
+{
+	if (source == NULL || source->ptr == doc || source->dtd_move_destinations == NULL) {
+		return source;
+	}
+
+	zend_ptr_stack pending;
+	zend_ptr_stack_init(&pending);
+	zend_ptr_stack_push(&pending, source);
+	php_libxml_ref_obj *resolved = source;
+	while (zend_ptr_stack_num_elements(&pending) != 0) {
+		php_libxml_ref_obj *document = zend_ptr_stack_pop(&pending);
+		if (document->ptr == doc) {
+			resolved = document;
+			break;
+		}
+		if (document->dtd_move_destinations != NULL) {
+			php_libxml_ref_obj *destination;
+			ZEND_HASH_FOREACH_PTR(document->dtd_move_destinations, destination) {
+				zend_ptr_stack_push(&pending, destination);
+			} ZEND_HASH_FOREACH_END();
+		}
+	}
+	zend_ptr_stack_destroy(&pending);
+	return resolved;
+}
+
 dom_object *php_dom_instantiate_object_helper(zval *return_value, zend_class_entry *ce, xmlNodePtr obj, dom_object *parent)
 {
 	object_init_ex(return_value, ce);
@@ -1764,7 +1782,7 @@ dom_object *php_dom_instantiate_object_helper(zval *return_value, zend_class_ent
 	dom_object *intern = Z_DOMOBJ_P(return_value);
 	if (obj->doc != NULL) {
 		if (parent != NULL) {
-			intern->document = parent->document;
+			intern->document = dom_resolve_transferred_document(parent->document, obj->doc);
 		}
 		php_libxml_increment_doc_ref((php_libxml_node_object *)intern, obj->doc);
 	}
@@ -2375,6 +2393,136 @@ xmlAttrPtr dom_set_attribute_value(xmlNodePtr element, xmlNsPtr ns, const xmlCha
 	return xmlSetNsProp(element, ns, name, value);
 }
 
+#if LIBXML_VERSION < 21300
+typedef struct {
+	const xmlNode *reference;
+	const xmlNode *last;
+	const xmlNode *parent;
+	const xmlEntity *entity;
+} dom_entity_expansion;
+
+static xmlChar *dom_read_legacy_node_content(const xmlNode *root)
+{
+	xmlBufferPtr buffer = xmlBufferCreate();
+	if (UNEXPECTED(buffer == NULL)) {
+		return NULL;
+	}
+	xmlBufferSetAllocationScheme(buffer, XML_BUFFER_ALLOC_DOUBLEIT);
+
+	zend_stack expansions;
+	zend_stack_init(&expansions, sizeof(dom_entity_expansion));
+	const xmlNode *node = root;
+	dom_entity_expansion current = {NULL, root, root->parent, NULL};
+	xmlChar *result = NULL;
+
+	for (;;) {
+		const xmlChar *text = NULL;
+		switch (node->type) {
+			case XML_TEXT_NODE:
+			case XML_CDATA_SECTION_NODE:
+				text = node->content;
+				break;
+			case XML_ELEMENT_NODE:
+			case XML_ATTRIBUTE_NODE:
+			case XML_DOCUMENT_FRAG_NODE:
+				if (node->children != NULL) {
+					node = node->children;
+					continue;
+				}
+				break;
+			case XML_ENTITY_REF_NODE: {
+				const xmlEntity *entity = (const xmlEntity *) node->children;
+				if (entity == NULL) {
+					entity = xmlGetDocEntity(node->doc, node->name);
+				}
+				if (entity == NULL) {
+					break;
+				}
+				if (entity->etype == XML_INTERNAL_PREDEFINED_ENTITY) {
+					text = entity->content;
+					break;
+				}
+				if (entity->children == NULL) {
+					break;
+				}
+
+				const dom_entity_expansion *active = zend_stack_base(&expansions);
+				bool recursive = entity == current.entity;
+				for (int i = 0; !recursive && i < zend_stack_count(&expansions); i++) {
+					recursive = entity == active[i].entity;
+				}
+				if (!recursive) {
+					zend_stack_push(&expansions, &current);
+					current = (dom_entity_expansion) {node, entity->last, entity->children->parent, entity};
+					node = entity->children;
+					continue;
+				}
+				break;
+			}
+			default:
+				break;
+		}
+
+		if (text != NULL && UNEXPECTED(xmlBufferCat(buffer, text) != 0)) {
+			break;
+		}
+
+		while (node == NULL || node == current.last || node == current.parent || node->next == NULL) {
+			if (node != NULL && node != current.last && node != current.parent) {
+				node = node->parent;
+				continue;
+			}
+
+			const dom_entity_expansion *expansion = zend_stack_top(&expansions);
+			if (expansion == NULL) {
+				result = xmlBufferDetach(buffer);
+				goto out;
+			}
+			node = current.reference;
+			current = *expansion;
+			zend_stack_del_top(&expansions);
+		}
+		node = node->next;
+	}
+
+out:
+	zend_stack_destroy(&expansions);
+	xmlBufferFree(buffer);
+	return result;
+}
+#endif
+
+xmlChar *php_dom_read_node_content(const xmlNode *node)
+{
+#if LIBXML_VERSION < 21300
+	switch (node->type) {
+		case XML_DOCUMENT_FRAG_NODE:
+		case XML_ELEMENT_NODE:
+		case XML_ENTITY_REF_NODE:
+			if (node->doc != NULL && !php_dom_is_node_connected(node)) {
+				return dom_read_legacy_node_content(node);
+			}
+			break;
+		default:
+			break;
+	}
+#endif
+	return xmlNodeGetContent(node);
+}
+
+xmlChar *php_dom_read_attribute_value(const xmlAttr *attr, bool *should_free)
+{
+#if LIBXML_VERSION < 21300
+	if (attr->children != NULL && (attr->children->type != XML_TEXT_NODE || attr->children->next != NULL)
+		&& attr->doc != NULL && !php_dom_is_node_connected((const xmlNode *) attr)) {
+		xmlChar *value = dom_read_legacy_node_content((const xmlNode *) attr);
+		*should_free = value != NULL;
+		return value != NULL ? value : BAD_CAST "";
+	}
+#endif
+	return php_libxml_attr_value(attr, should_free);
+}
+
 void php_dom_get_content_into_zval(const xmlNode *nodep, zval *return_value, bool null_on_failure)
 {
 	ZEND_ASSERT(nodep != NULL);
@@ -2394,7 +2542,7 @@ void php_dom_get_content_into_zval(const xmlNode *nodep, zval *return_value, boo
 
 		case XML_ATTRIBUTE_NODE: {
 			bool should_free;
-			xmlChar *value = php_libxml_attr_value((const xmlAttr *) nodep, &should_free);
+			xmlChar *value = php_dom_read_attribute_value((const xmlAttr *) nodep, &should_free);
 			RETVAL_STRING_FAST((const char *) value);
 			if (should_free) {
 				xmlFree(value);
@@ -2403,7 +2551,7 @@ void php_dom_get_content_into_zval(const xmlNode *nodep, zval *return_value, boo
 		}
 
 		default: {
-			char *str = (char *) xmlNodeGetContent(nodep);
+			char *str = (char *) php_dom_read_node_content(nodep);
 			if (str != NULL) {
 				RETVAL_STRING(str);
 				xmlFree(str);
