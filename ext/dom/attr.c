@@ -204,7 +204,7 @@ PHP_METHOD(DOMAttr, isId)
 bool dom_compare_value(const xmlAttr *attr, const xmlChar *value)
 {
 	bool should_free;
-	xmlChar *attr_value = php_libxml_attr_value(attr, &should_free);
+	xmlChar *attr_value = php_dom_read_attribute_value(attr, &should_free);
 	bool result = xmlStrEqual(attr_value, value);
 	if (should_free) {
 		xmlFree(attr_value);

@@ -201,32 +201,42 @@ static void php_libxml_sync_entity_reference(xmlDocPtr doc, xmlNodePtr reference
 	reference->content = entity ? entity->content : NULL;
 }
 
-static void php_libxml_sync_entity_references(xmlDocPtr doc)
+PHP_LIBXML_API void php_libxml_sync_entity_references(xmlNodePtr root, xmlDocPtr doc)
 {
-	xmlNodePtr node = doc->children;
+	xmlNodePtr node = root;
 
 	while (node != NULL) {
-		if (node->type == XML_ENTITY_REF_NODE) {
-			php_libxml_sync_entity_reference(doc, node);
-		} else if (node->type == XML_ELEMENT_NODE) {
-			for (xmlAttrPtr attr = node->properties; attr != NULL; attr = attr->next) {
-				for (xmlNodePtr child = attr->children; child != NULL; child = child->next) {
-					if (child->type == XML_ENTITY_REF_NODE) {
-						php_libxml_sync_entity_reference(doc, child);
+		switch (node->type) {
+			case XML_ENTITY_REF_NODE:
+				php_libxml_sync_entity_reference(doc, node);
+				break;
+			case XML_ELEMENT_NODE:
+				for (xmlAttrPtr attr = node->properties; attr != NULL; attr = attr->next) {
+					for (xmlNodePtr child = attr->children; child != NULL; child = child->next) {
+						if (child->type == XML_ENTITY_REF_NODE) {
+							php_libxml_sync_entity_reference(doc, child);
+						}
 					}
 				}
-			}
-			if (node->children != NULL) {
-				node = node->children;
-				continue;
-			}
+				ZEND_FALLTHROUGH;
+			case XML_ATTRIBUTE_NODE:
+			case XML_DOCUMENT_NODE:
+			case XML_HTML_DOCUMENT_NODE:
+			case XML_DOCUMENT_FRAG_NODE:
+				if (node->children != NULL) {
+					node = node->children;
+					continue;
+				}
+				break;
+			default:
+				break;
 		}
 
-		while (node->next == NULL) {
+		while (node != root && node->next == NULL) {
 			node = node->parent;
-			if (node == NULL || node == (xmlNodePtr) doc) {
-				return;
-			}
+		}
+		if (node == root) {
+			return;
 		}
 		node = node->next;
 	}
@@ -306,9 +316,6 @@ static void php_libxml_node_free(xmlNodePtr node)
 		case XML_DTD_NODE: {
 			xmlDtdPtr dtd = (xmlDtdPtr) node;
 			ZEND_ASSERT(dtd->doc == NULL || (dtd->doc->intSubset != dtd && dtd->doc->extSubset != dtd));
-			if (dtd->doc != NULL) {
-				php_libxml_sync_entity_references(dtd->doc);
-			}
 			if (dtd->_private == NULL) {
 				/* There's no userland reference to the dtd,
 				 * but there might be entities referenced from userland. Unlink those. */
@@ -1436,32 +1443,104 @@ PHP_LIBXML_API unsigned int php_libxml_increment_doc_ref(php_libxml_node_object 
 		object->document->handlers = &php_libxml_default_document_handlers;
 		object->document->quirks_mode = PHP_LIBXML_NO_QUIRKS;
 		object->document->read_only_depth = 0;
+		object->document->removed_dtds = NULL;
+		object->document->dtd_move_destinations = NULL;
+		object->document->next_dtd_release = NULL;
 	}
 
 	return ret_refcount;
 }
 
+static bool php_libxml_dtd_is_detached_from_document(const php_libxml_ref_obj *document, const xmlDtd *dtd)
+{
+	const xmlDoc *doc = document->ptr;
+	return doc != NULL && dtd->doc == doc && dtd->parent == NULL && doc->intSubset != dtd && doc->extSubset != dtd;
+}
+
+PHP_LIBXML_API bool php_libxml_keep_removed_dtd(php_libxml_ref_obj *document, xmlDtdPtr dtd)
+{
+	if (document == NULL || !php_libxml_dtd_is_detached_from_document(document, dtd)) {
+		return false;
+	}
+	if (document->removed_dtds == NULL) {
+		ALLOC_HASHTABLE(document->removed_dtds);
+		zend_hash_init(document->removed_dtds, 0, NULL, NULL, false);
+	}
+	zend_hash_index_add_ptr(document->removed_dtds, (zend_ulong) (uintptr_t) dtd, dtd);
+	return true;
+}
+
+PHP_LIBXML_API void php_libxml_transfer_dtd_ownership(php_libxml_ref_obj *source, php_libxml_ref_obj *destination, xmlDtdPtr dtd)
+{
+	if (source == NULL || source == destination) {
+		return;
+	}
+	if (source->removed_dtds != NULL) {
+		zend_hash_index_del(source->removed_dtds, (zend_ulong) (uintptr_t) dtd);
+	}
+	if (source->dtd_move_destinations == NULL) {
+		ALLOC_HASHTABLE(source->dtd_move_destinations);
+		zend_hash_init(source->dtd_move_destinations, 0, NULL, NULL, false);
+	}
+	if (zend_hash_index_add_new_ptr(source->dtd_move_destinations, (zend_ulong) (uintptr_t) destination, destination) != NULL) {
+		destination->refcount++;
+	}
+}
+
+static void php_libxml_free_document(php_libxml_ref_obj *document)
+{
+	if (document->removed_dtds != NULL) {
+		xmlDtdPtr dtd;
+		ZEND_HASH_FOREACH_PTR(document->removed_dtds, dtd) {
+			if (php_libxml_dtd_is_detached_from_document(document, dtd)) {
+				php_libxml_node_free_resource((xmlNodePtr) dtd);
+			}
+		} ZEND_HASH_FOREACH_END();
+		zend_hash_destroy(document->removed_dtds);
+		FREE_HASHTABLE(document->removed_dtds);
+	}
+	if (document->private_data != NULL) {
+		document->private_data->dtor(document->private_data);
+	}
+	if (document->ptr != NULL) {
+		xmlFreeDoc((xmlDoc *) document->ptr);
+	}
+	if (document->doc_props != NULL) {
+		if (document->doc_props->classmap) {
+			zend_hash_destroy(document->doc_props->classmap);
+			FREE_HASHTABLE(document->doc_props->classmap);
+		}
+		efree(document->doc_props);
+	}
+}
+
 PHP_LIBXML_API unsigned int php_libxml_decrement_doc_ref_directly(php_libxml_ref_obj *document)
 {
 	unsigned int ret_refcount = --document->refcount;
-	if (ret_refcount == 0) {
-		if (document->private_data != NULL) {
-			document->private_data->dtor(document->private_data);
-		}
-		if (document->ptr != NULL) {
-			xmlFreeDoc((xmlDoc *) document->ptr);
-		}
-		if (document->doc_props != NULL) {
-			if (document->doc_props->classmap) {
-				zend_hash_destroy(document->doc_props->classmap);
-				FREE_HASHTABLE(document->doc_props->classmap);
-			}
-			efree(document->doc_props);
-		}
-		efree(document);
+	if (ret_refcount != 0) {
+		return ret_refcount;
 	}
 
-	return ret_refcount;
+	do {
+		php_libxml_ref_obj *next = document->next_dtd_release;
+		php_libxml_free_document(document);
+		if (document->dtd_move_destinations != NULL) {
+			php_libxml_ref_obj *destination;
+			ZEND_HASH_FOREACH_PTR(document->dtd_move_destinations, destination) {
+				ZEND_ASSERT(destination->refcount != 0);
+				if (--destination->refcount == 0) {
+					destination->next_dtd_release = next;
+					next = destination;
+				}
+			} ZEND_HASH_FOREACH_END();
+			zend_hash_destroy(document->dtd_move_destinations);
+			FREE_HASHTABLE(document->dtd_move_destinations);
+		}
+		efree(document);
+		document = next;
+	} while (document != NULL);
+
+	return 0;
 }
 
 PHP_LIBXML_API unsigned int php_libxml_decrement_doc_ref(php_libxml_node_object *object)
@@ -1533,7 +1612,9 @@ PHP_LIBXML_API void php_libxml_node_decrement_resource(php_libxml_node_object *o
 		xmlNodePtr nodep = obj_node->node;
 		unsigned int ret_refcount = php_libxml_decrement_node_ptr(object);
 		if (ret_refcount == 0) {
-			php_libxml_node_free_resource(nodep);
+			if (nodep->type != XML_DTD_NODE || !php_libxml_keep_removed_dtd(object->document, (xmlDtdPtr) nodep)) {
+				php_libxml_node_free_resource(nodep);
+			}
 		} else {
 			if (object == obj_node->_private) {
 				obj_node->_private = NULL;

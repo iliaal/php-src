@@ -320,8 +320,9 @@ PHP_METHOD(DOMElement, getAttribute)
 	if (attr) {
 		switch (attr->type) {
 			case XML_ATTRIBUTE_NODE:
-				value = xmlNodeListGetString(attr->doc, attr->children, 1);
-				should_free = true;
+				if (attr->children != NULL) {
+					value = php_dom_read_attribute_value((const xmlAttr *) attr, &should_free);
+				}
 				break;
 			case XML_NAMESPACE_DECL:
 				value = BAD_CAST ((xmlNsPtr)attr)->href;
@@ -765,11 +766,17 @@ static void dom_element_set_attribute_node_common(INTERNAL_FUNCTION_PARAMETERS, 
 		xmlUnlinkNode((xmlNodePtr) attrp);
 	}
 
-	if (attrp->doc == NULL && nodep->doc != NULL && intern->document != NULL) {
+	bool associate_document = attrp->doc == NULL && nodep->doc != NULL && intern->document != NULL;
+	if (associate_document) {
 		dom_set_document_ref_pointers_attr(attrp, intern->document);
 	}
 
 	xmlAddChild(nodep, (xmlNodePtr) attrp);
+	if (associate_document) {
+		php_libxml_sync_entity_references((xmlNodePtr) attrp, nodep->doc);
+	} else {
+		php_dom_refresh_entity_references_after_insertion(intern->document, (xmlNodePtr) attrp, (xmlNodePtr) attrp);
+	}
 	if (!modern) {
 		dom_mark_ids_modified(intern->document);
 		php_dom_reconcile_attribute_namespace_after_insertion(attrp);
@@ -922,6 +929,13 @@ static const xmlChar *dom_get_attribute_ns(dom_object *intern, xmlNodePtr elemp,
 	if (follow_spec && uri_len == 0) {
 		uri = NULL;
 	}
+
+#if LIBXML_VERSION < 21300
+	xmlAttrPtr attr = xmlHasNsProp(elemp, BAD_CAST name, BAD_CAST uri);
+	if (attr != NULL && attr->type == XML_ATTRIBUTE_NODE) {
+		return php_dom_read_attribute_value(attr, should_free_result);
+	}
+#endif
 
 	xmlChar *strattr = xmlGetNsProp(elemp, BAD_CAST name, BAD_CAST uri);
 
@@ -2116,7 +2130,7 @@ zend_result dom_modern_element_substituted_node_value_read(dom_object *obj, zval
 {
 	DOM_PROP_NODE(xmlNodePtr, nodep, obj);
 
-	xmlChar *content = xmlNodeGetContent(nodep);
+	xmlChar *content = php_dom_read_node_content(nodep);
 
 	if (UNEXPECTED(content == NULL)) {
 		php_dom_throw_error(INVALID_STATE_ERR, true);

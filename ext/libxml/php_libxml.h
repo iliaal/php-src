@@ -115,6 +115,9 @@ typedef struct _php_libxml_ref_obj {
 	php_libxml_class_type class_type : 8;
 	php_libxml_quirks_mode quirks_mode : 8;
 	unsigned int read_only_depth;
+	HashTable *removed_dtds;
+	HashTable *dtd_move_destinations;
+	struct _php_libxml_ref_obj *next_dtd_release;
 } php_libxml_ref_obj;
 
 typedef struct _php_libxml_node_ptr {
@@ -205,6 +208,9 @@ PHP_LIBXML_API unsigned int php_libxml_decrement_node_ptr_ref(php_libxml_node_pt
 PHP_LIBXML_API unsigned int php_libxml_increment_doc_ref(php_libxml_node_object *object, xmlDocPtr docp);
 PHP_LIBXML_API unsigned int php_libxml_decrement_doc_ref_directly(php_libxml_ref_obj *document);
 PHP_LIBXML_API unsigned int php_libxml_decrement_doc_ref(php_libxml_node_object *object);
+PHP_LIBXML_API void php_libxml_sync_entity_references(xmlNodePtr root, xmlDocPtr doc);
+PHP_LIBXML_API bool php_libxml_keep_removed_dtd(php_libxml_ref_obj *document, xmlDtdPtr dtd);
+PHP_LIBXML_API void php_libxml_transfer_dtd_ownership(php_libxml_ref_obj *source, php_libxml_ref_obj *destination, xmlDtdPtr dtd);
 PHP_LIBXML_API xmlNodePtr php_libxml_import_node(zval *object);
 PHP_LIBXML_API zval *php_libxml_register_export(const zend_class_entry *ce, php_libxml_export_node export_function);
 /* When an explicit freeing of node and children is required */

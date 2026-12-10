@@ -398,6 +398,8 @@ xmlNode* dom_zvals_to_single_node(php_libxml_ref_obj *document, xmlNode *context
 		return NULL;
 	}
 
+	bool removed_doctype = false;
+
 	/* 4. Otherwise, set node to a new DocumentFragment node whose node document is document,
 	 *    and then append each node in nodes, if any, to it. */
 	for (uint32_t i = 0; i < nodesc; i++) {
@@ -416,6 +418,9 @@ xmlNode* dom_zvals_to_single_node(php_libxml_ref_obj *document, xmlNode *context
 
 			if (newNode->parent != NULL) {
 				xmlUnlinkNode(newNode);
+				if (UNEXPECTED(newNode->type == XML_DTD_NODE) && php_libxml_keep_removed_dtd(document, (xmlDtdPtr) newNode)) {
+					removed_doctype = true;
+				}
 			}
 
 			ZEND_ASSERT(newNodeObj->document == document);
@@ -446,10 +451,17 @@ xmlNode* dom_zvals_to_single_node(php_libxml_ref_obj *document, xmlNode *context
 		}
 	}
 
+	if (removed_doctype) {
+		php_libxml_sync_entity_references((xmlNodePtr) documentNode, documentNode);
+	}
+
 	/* 5. Return node. */
 	return node;
 
 err:
+	if (removed_doctype) {
+		php_libxml_sync_entity_references((xmlNodePtr) documentNode, documentNode);
+	}
 	/* For the object cases, the user did provide them, so they don't have to be freed as there are still references.
 	 * For the newly created text nodes, we do have to free them. */
 	dom_free_node_after_zval_single_node_creation(node);
@@ -567,6 +579,7 @@ static void dom_insert_node_list_unchecked(php_libxml_ref_obj *document, xmlNode
 				parent->doc->intSubset = (xmlDtdPtr) newchild;
 				newchild->parent = (xmlNodePtr) parent->doc;
 			}
+			php_dom_refresh_entity_references_after_insertion(document, newchild, last);
 		}
 
 		if (node->_private == NULL) {
@@ -594,6 +607,7 @@ static void dom_insert_node_list_unchecked(php_libxml_ref_obj *document, xmlNode
 				dom_reconcile_ns(parent->doc, node);
 			}
 		}
+		php_dom_refresh_entity_references_after_insertion(document, node, node);
 	}
 }
 
@@ -789,7 +803,7 @@ void dom_child_node_remove(dom_object *context)
 
 	php_libxml_invalidate_node_list_cache(context->document);
 
-	xmlUnlinkNode(child);
+	php_dom_unlink_node(context->document, child);
 }
 
 /* https://dom.spec.whatwg.org/#dom-childnode-replacewith */
@@ -836,7 +850,7 @@ void dom_child_replace_with(dom_object *context, zval *nodes, uint32_t nodesc)
 		/* Unlink it unless it became a part of the fragment.
 		 * Freeing will be taken care of by the lifetime of the returned dom object. */
 		if (child->parent != node) {
-			xmlUnlinkNode(child);
+			php_dom_unlink_node(context->document, child);
 		}
 
 		dom_insert_node_list_unchecked(context->document, node, parentNode, viable_next_sibling);
@@ -868,6 +882,15 @@ void dom_parent_node_replace_children(dom_object *context, zval *nodes, uint32_t
 
 	/* Spec steps 2-3: replace all */
 	if (dom_is_pre_insert_valid_without_step_1(context->document, thisp, node, NULL, thisp->doc)) {
+		if (thisp->type == XML_DOCUMENT_NODE || thisp->type == XML_HTML_DOCUMENT_NODE) {
+			xmlDtdPtr dtd = xmlGetIntSubset((xmlDocPtr) thisp);
+			if (dtd != NULL && (xmlNodePtr) dtd->parent == thisp) {
+				xmlUnlinkNode((xmlNodePtr) dtd);
+				if (!php_libxml_keep_removed_dtd(context->document, dtd)) {
+					php_libxml_node_free_resource((xmlNodePtr) dtd);
+				}
+			}
+		}
 		dom_remove_all_children(thisp);
 		php_dom_pre_insert(context->document, node, thisp, NULL);
 	} else {

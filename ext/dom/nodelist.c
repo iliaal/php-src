@@ -31,16 +31,6 @@
 * Since:
 */
 
-xmlNodePtr dom_nodelist_iter_start_first_child(xmlNodePtr nodep)
-{
-	if (nodep->type == XML_ENTITY_REF_NODE) {
-		/* See entityreference.c */
-		dom_entity_reference_fetch_and_sync_declaration(nodep);
-	}
-
-	return nodep->children;
-}
-
 /* {{{ length	int
 readonly=yes
 URL: http://www.w3.org/TR/2003/WD-DOM-Level-3-Core-20030226/DOM3-Core.html#ID-203510337

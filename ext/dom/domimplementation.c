@@ -22,6 +22,7 @@
 #include "php_dom.h"
 #include "namespace_compat.h"
 #include "private_data.h"
+#include "internal_helpers.h"
 
 /*
 * class DOMImplementation
@@ -251,6 +252,61 @@ PHP_METHOD(DOMImplementation, createDocument)
 	}
 }
 
+static xmlNsPtr dom_rehome_dtd_namespace(php_dom_libxml_ns_mapper *mapper, const xmlNs *source_old_ns, const php_dom_libxml_ns_mapper *source_mapper, xmlNsPtr ns)
+{
+	if (ns == NULL) {
+		return NULL;
+	}
+	for (const xmlNs *old_ns = source_old_ns; old_ns != NULL; old_ns = old_ns->next) {
+		if (old_ns == ns) {
+			return php_dom_libxml_ns_mapper_get_ns_raw_strings_nullsafe(mapper, (const char *) ns->prefix, (const char *) ns->href);
+		}
+	}
+	if (source_mapper != NULL && ns->href != NULL) {
+		zval *prefix_map = zend_hash_str_find(&source_mapper->uri_to_prefix_map, (const char *) ns->href, xmlStrlen(ns->href));
+		if (prefix_map != NULL) {
+			const char *prefix = ns->prefix != NULL ? (const char *) ns->prefix : "";
+			zval *mapping = zend_hash_str_find(Z_ARRVAL_P(prefix_map), prefix, strlen(prefix));
+			if (mapping != NULL && DOM_Z_IS_OWNED(mapping) && Z_PTR_P(mapping) == ns) {
+				return php_dom_libxml_ns_mapper_get_ns_raw_strings_nullsafe(mapper, (const char *) ns->prefix, (const char *) ns->href);
+			}
+		}
+	}
+	return ns;
+}
+
+static void dom_refresh_moved_dtd_content(xmlDtdPtr doctype, xmlDocPtr document, const php_libxml_ref_obj *source, php_dom_libxml_ns_mapper *mapper)
+{
+	const xmlNs *source_old_ns = source != NULL && source->ptr != NULL ? ((xmlDocPtr) source->ptr)->oldNs : NULL;
+	const php_dom_libxml_ns_mapper *source_mapper = source != NULL && source->private_data != NULL
+		? php_dom_ns_mapper_from_private((php_dom_private_data *) source->private_data) : NULL;
+	for (xmlNodePtr declaration = doctype->children; declaration != NULL; declaration = declaration->next) {
+		if (declaration->type != XML_ENTITY_DECL || declaration->children == NULL || declaration->children->parent != declaration) {
+			continue;
+		}
+#if LIBXML_VERSION < 21300
+		if (!((xmlEntityPtr) declaration)->owner) {
+			continue;
+		}
+#endif
+
+		for (xmlNodePtr child = declaration->children; child != NULL; child = child->next) {
+			php_libxml_sync_entity_references(child, document);
+		}
+
+		if (source_old_ns != NULL || source_mapper != NULL) {
+			for (xmlNodePtr node = declaration->children; node != NULL; node = php_dom_next_in_tree_order(node, declaration)) {
+				if (node->type == XML_ELEMENT_NODE) {
+					node->ns = dom_rehome_dtd_namespace(mapper, source_old_ns, source_mapper, node->ns);
+					for (xmlAttrPtr attr = node->properties; attr != NULL; attr = attr->next) {
+						attr->ns = dom_rehome_dtd_namespace(mapper, source_old_ns, source_mapper, attr->ns);
+					}
+				}
+			}
+		}
+	}
+}
+
 PHP_METHOD(Dom_Implementation, createDocument)
 {
 	zval *dtd = NULL;
@@ -280,6 +336,10 @@ PHP_METHOD(Dom_Implementation, createDocument)
 		goto oom;
 	}
 	document->encoding = xmlStrdup(BAD_CAST "UTF-8");
+	if (doctype != NULL && doctype->doc != NULL && doctype->doc->dict != NULL) {
+		document->dict = doctype->doc->dict;
+		xmlDictReference(document->dict);
+	}
 
 	/* 2. Let element be null. */
 	xmlNodePtr element = NULL;
@@ -317,10 +377,26 @@ PHP_METHOD(Dom_Implementation, createDocument)
 
 	/* 4. If doctype is non-null, append doctype to document. */
 	if (doctype != NULL) {
-		php_dom_adopt_node((xmlNodePtr) doctype, intern, document);
+		php_libxml_ref_obj *source = doctobj->document;
+		if (source != NULL) {
+			source->refcount++;
+		}
+		if (UNEXPECTED(!php_dom_adopt_node((xmlNodePtr) doctype, intern, document))) {
+			if (source != NULL) {
+				php_libxml_decrement_doc_ref_directly(source);
+			}
+			php_dom_throw_error(INVALID_STATE_ERR, true);
+			RETURN_THROWS();
+		}
+		php_libxml_transfer_dtd_ownership(source, intern->document, doctype);
 		xmlAddChild((xmlNodePtr) document, (xmlNodePtr) doctype);
 		doctype->doc = document;
 		document->intSubset = (xmlDtdPtr) doctype;
+		dom_refresh_moved_dtd_content(doctype, document, source, ns_mapper);
+		if (source != NULL) {
+			php_libxml_sync_entity_references(source->ptr, source->ptr);
+			php_libxml_decrement_doc_ref_directly(source);
+		}
 		ZEND_ASSERT(doctype->parent == document);
 	}
 
