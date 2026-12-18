@@ -115,6 +115,7 @@ void dom_attr_value_will_change(dom_object *obj, xmlAttrPtr attrp)
 	}
 
 	dom_mark_ids_modified(obj->document);
+	dom_invalidate_node_list_cache_for_attribute(obj->document, attrp);
 }
 
 /* {{{ value	string
