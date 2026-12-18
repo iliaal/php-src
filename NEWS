@@ -181,6 +181,8 @@ PHP                                                                        NEWS
     Ilia Alshanetsky)
 
 - Streams:
+  . Fixed stream notification callbacks that throw not aborting the HTTP or
+    FTP operation. (Ilia Alshanetsky)
   . Fixed bug GH-21700 (_php_stream_seek() assertion triggered on negative
     offset). (David Carlier)
 

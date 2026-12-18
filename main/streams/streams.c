@@ -1254,6 +1254,9 @@ static ssize_t _php_stream_write_buffer(php_stream *stream, const char *buf, siz
 		count -= justwrote;
 		didwrite += justwrote;
 		stream->position += justwrote;
+		if (EG(exception)) {
+			break;
+		}
 	}
 
 	retval = didwrite;
@@ -1591,11 +1594,14 @@ PHPAPI ssize_t _php_stream_passthru(php_stream * stream STREAMS_DC)
 	}
 
 	while ((b = php_stream_read(stream, buf, sizeof(buf))) > 0) {
-		if (ZEND_HAS_OOM()) {
+		if (ZEND_HAS_OOM() || EG(exception)) {
 			break;
 		}
 		PHPWRITE(buf, b);
 		bcount += b;
+		if (EG(exception)) {
+			break;
+		}
 	}
 
 	if (b < 0 && bcount == 0) {
@@ -1638,6 +1644,9 @@ PHPAPI zend_string *_php_stream_copy_to_mem(php_stream *src, size_t maxlen, int 
 			}
 			len += ret;
 			ptr += ret;
+			if (EG(exception)) {
+				break;
+			}
 		}
 		if (len) {
 			ZSTR_LEN(result) = len;
@@ -1678,6 +1687,9 @@ PHPAPI zend_string *_php_stream_copy_to_mem(php_stream *src, size_t maxlen, int 
 	// TODO: Propagate error?
 	while ((ret = php_stream_read(src, ptr, buflen - len)) > 0) {
 		len += ret;
+		if (EG(exception)) {
+			break;
+		}
 		if (len + min_room >= buflen) {
 			if (maxlen == len) {
 				break;
@@ -1880,6 +1892,10 @@ PHPAPI zend_result _php_stream_copy_to_stream_ex(php_stream *src, php_stream *de
 			*len = haveread;
 			return didread < 0 ? FAILURE : SUCCESS;
 		}
+		if (EG(exception)) {
+			*len = haveread;
+			return FAILURE;
+		}
 
 		towrite = didread;
 		writeptr = buf;
@@ -1894,8 +1910,16 @@ PHPAPI zend_result _php_stream_copy_to_stream_ex(php_stream *src, php_stream *de
 
 			towrite -= didwrite;
 			writeptr += didwrite;
+			if (EG(exception)) {
+				*len = haveread - towrite;
+				return FAILURE;
+			}
 		}
 
+		if (EG(exception)) {
+			*len = haveread;
+			return FAILURE;
+		}
 		if (maxlen && maxlen == haveread) {
 			break;
 		}

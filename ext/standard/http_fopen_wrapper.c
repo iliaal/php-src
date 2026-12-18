@@ -636,6 +636,11 @@ finish:
 	php_stream_context_set(stream, context);
 
 	php_stream_notify_info(context, PHP_STREAM_NOTIFY_CONNECT, NULL, 0);
+	if (EG(exception)) {
+		php_stream_close(stream);
+		stream = NULL;
+		goto out;
+	}
 
 	if (header_init && context && (tmpzval = php_stream_context_get_option(context, "http", "max_redirects")) != NULL) {
 		redirect_max = (int)zval_get_long(tmpzval);
@@ -829,10 +834,14 @@ finish:
 		smart_str_appends(&req_buf, ZSTR_VAL(stmp));
 		smart_str_appends(&req_buf, "\r\n");
 
-		php_stream_notify_info(context, PHP_STREAM_NOTIFY_AUTH_REQUIRED, NULL, 0);
-
 		zend_string_free(stmp);
 		efree(scratch);
+		php_stream_notify_info(context, PHP_STREAM_NOTIFY_AUTH_REQUIRED, NULL, 0);
+		if (EG(exception)) {
+			php_stream_close(stream);
+			stream = NULL;
+			goto out;
+		}
 	}
 
 	/* if the user has configured who they are, send a From: line */
@@ -912,6 +921,7 @@ finish:
 		smart_str_appends(&req_buf, user_headers);
 		smart_str_appends(&req_buf, "\r\n");
 		efree(user_headers);
+		user_headers = NULL;
 	}
 
 	/* Request content, such as for POST requests */
@@ -935,6 +945,11 @@ finish:
 
 	/* send it */
 	php_stream_write(stream, ZSTR_VAL(req_buf.s), ZSTR_LEN(req_buf.s));
+	if (EG(exception)) {
+		php_stream_close(stream);
+		stream = NULL;
+		goto out;
+	}
 
 	if (Z_ISUNDEF_P(response_header)) {
 		array_init(response_header);
@@ -966,7 +981,8 @@ finish:
 			if (response_code >= 100 && response_code < 200 && response_code != 101) {
 				/* consume lines until we find a line starting 'HTTP/1' */
 				while (
-					!php_stream_eof(stream)
+					!EG(exception)
+					&& !php_stream_eof(stream)
 					&& php_stream_get_line(stream, tmp_line, sizeof(tmp_line) - 1, &tmp_line_len) != NULL
 					&& ( tmp_line_len < sizeof("HTTP/1") - 1 || strncasecmp(tmp_line, "HTTP/1", sizeof("HTTP/1") - 1) )
 				);
@@ -997,6 +1013,11 @@ finish:
 								tmp_line, response_code);
 				}
 			}
+			if (EG(exception)) {
+				php_stream_close(stream);
+				stream = NULL;
+				goto out;
+			}
 			if (tmp_line_len >= 1 && tmp_line[tmp_line_len - 1] == '\n') {
 				--tmp_line_len;
 				if (tmp_line_len >= 1 &&tmp_line[tmp_line_len - 1] == '\r') {
@@ -1026,6 +1047,11 @@ finish:
 		}
 		if ((http_header_line = php_stream_get_line(stream, NULL, 0, &http_header_line_length))) {
 			bool last_line;
+			if (EG(exception)) {
+				php_stream_close(stream);
+				stream = NULL;
+				goto out;
+			}
 			if (*http_header_line == '\r') {
 				if (http_header_line[1] != '\n') {
 					php_stream_close(stream);
@@ -1046,6 +1072,11 @@ finish:
 				bool folded = php_stream_http_response_headers_parse(wrapper, stream,
 						context, options, &last_header, http_header_line,
 						&http_header_line_length, response_code, response_header, &header_info);
+				if (EG(exception)) {
+					php_stream_close(stream);
+					stream = NULL;
+					goto out;
+				}
 				if (EXPECTED(!folded)) {
 					if (UNEXPECTED(header_info.error)) {
 						php_stream_close(stream);
@@ -1084,6 +1115,11 @@ finish:
 	if (last_header.s != NULL) {
 		php_stream_http_response_headers_parse(wrapper, stream, context, options,
 				&last_header, NULL, NULL, response_code, response_header, &header_info);
+		if (EG(exception)) {
+			php_stream_close(stream);
+			stream = NULL;
+			goto out;
+		}
 	}
 
 	if (!reqok || (header_info.location != NULL && header_info.follow_location)) {
@@ -1096,6 +1132,9 @@ finish:
 
 		php_stream_close(stream);
 		stream = NULL;
+		if (EG(exception)) {
+			goto out;
+		}
 
 		if (header_info.transfer_encoding) {
 			php_stream_filter_free(header_info.transfer_encoding);
@@ -1211,6 +1250,9 @@ finish:
 	}
 out:
 
+	if (user_headers) {
+		efree(user_headers);
+	}
 	smart_str_free(&req_buf);
 	smart_str_free(&last_header);
 
@@ -1253,8 +1295,12 @@ out:
 		/* It's possible that the server already sent in more data than just the headers.
 		 * We account for this by adjusting the progress counter by the difference of
 		 * already read header data and the body. */
-		if (stream->writepos > stream->readpos) {
+		if (!EG(exception) && stream->writepos > stream->readpos) {
 			php_stream_notify_progress_increment(context, stream->writepos - stream->readpos, 0);
+		}
+		if (EG(exception)) {
+			php_stream_close(stream);
+			stream = NULL;
 		}
 	} else if (header_info.transfer_encoding) {
 		php_stream_filter_free(header_info.transfer_encoding);
