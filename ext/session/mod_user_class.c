@@ -165,8 +165,11 @@ PHP_METHOD(SessionHandler, create_sid)
 	}
 
 	PS_SANITY_CHECK;
-
-	id = PS(default_mod)->s_create_sid(&PS(mod_data));
+	if (!PS(mod_user_is_open) && !(PS(mod) == PS(default_mod) && PS(mod_data))) {
+		id = php_session_create_id(NULL);
+	} else {
+		id = PS(default_mod)->s_create_sid(&PS(mod_data));
+	}
 	if (!id) {
 		if (!EG(exception)) {
 			zend_throw_error(NULL, "Failed to create session ID: %s", PS(default_mod)->s_name);
