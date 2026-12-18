@@ -204,10 +204,10 @@ PHPAPI void php_add_session_var(zend_string *name) /* {{{ */
 	IF_SESSION_VARS() {
 		zval *sess_var = Z_REFVAL(PS(http_session_vars));
 		SEPARATE_ARRAY(sess_var);
-		if (!zend_hash_exists(Z_ARRVAL_P(sess_var), name)) {
+		if (!zend_symtable_exists(Z_ARRVAL_P(sess_var), name)) {
 			zval empty_var;
 			ZVAL_NULL(&empty_var);
-			zend_hash_update(Z_ARRVAL_P(sess_var), name, &empty_var);
+			zend_symtable_update(Z_ARRVAL_P(sess_var), name, &empty_var);
 		}
 	}
 }
@@ -218,7 +218,7 @@ PHPAPI zval* php_set_session_var(zend_string *name, zval *state_val, php_unseria
 	IF_SESSION_VARS() {
 		zval *sess_var = Z_REFVAL(PS(http_session_vars));
 		SEPARATE_ARRAY(sess_var);
-		return zend_hash_update(Z_ARRVAL_P(sess_var), name, state_val);
+		return zend_symtable_update(Z_ARRVAL_P(sess_var), name, state_val);
 	}
 	return NULL;
 }
@@ -227,7 +227,7 @@ PHPAPI zval* php_set_session_var(zend_string *name, zval *state_val, php_unseria
 PHPAPI zval* php_get_session_var(zend_string *name) /* {{{ */
 {
 	IF_SESSION_VARS() {
-		return zend_hash_find(Z_ARRVAL_P(Z_REFVAL(PS(http_session_vars))), name);
+		return zend_symtable_find(Z_ARRVAL_P(Z_REFVAL(PS(http_session_vars))), name);
 	}
 	return NULL;
 }
@@ -236,7 +236,7 @@ PHPAPI zval* php_get_session_var(zend_string *name) /* {{{ */
 PHPAPI zval* php_get_session_var_str(const char *name, size_t name_len)
 {
 	IF_SESSION_VARS() {
-		return zend_hash_str_find(Z_ARRVAL_P(Z_REFVAL(PS(http_session_vars))), name, name_len);
+		return zend_symtable_str_find(Z_ARRVAL_P(Z_REFVAL(PS(http_session_vars))), name, name_len);
 	}
 	return NULL;
 }
@@ -598,16 +598,15 @@ static void php_session_save_current_state(int write) /* {{{ */
 
 static void php_session_normalize_vars(void) /* {{{ */
 {
-	PS_ENCODE_VARS;
-
 	IF_SESSION_VARS() {
-		PS_ENCODE_LOOP(
+		zval *struc;
+		ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(Z_REFVAL(PS(http_session_vars))), struc) {
 			if (Z_TYPE_P(struc) == IS_PTR) {
 				zval *zv = (zval *)Z_PTR_P(struc);
 				ZVAL_COPY_VALUE(struc, zv);
 				ZVAL_UNDEF(zv);
 			}
-		);
+		} ZEND_HASH_FOREACH_END();
 	}
 }
 /* }}} */
@@ -3275,7 +3274,7 @@ static void php_session_rfc1867_update(php_session_rfc1867_progress *progress, i
 
 		progress->cancel_upload |= php_check_cancel_upload(progress);
 		Z_TRY_ADDREF(progress->data);
-		zend_hash_update(Z_ARRVAL_P(sess_var), progress->key.s, &progress->data);
+		zend_symtable_update(Z_ARRVAL_P(sess_var), progress->key.s, &progress->data);
 	}
 	php_session_flush(1);
 	PS(in_rfc1867_update) = false;
@@ -3291,7 +3290,7 @@ static void php_session_rfc1867_cleanup(php_session_rfc1867_progress *progress) 
 	IF_SESSION_VARS() {
 		zval *sess_var = Z_REFVAL(PS(http_session_vars));
 		SEPARATE_ARRAY(sess_var);
-		zend_hash_del(Z_ARRVAL_P(sess_var), progress->key.s);
+		zend_symtable_del(Z_ARRVAL_P(sess_var), progress->key.s);
 	}
 	php_session_flush(1);
 	PS(in_rfc1867_update) = false;
