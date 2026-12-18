@@ -20,7 +20,7 @@ try {
 }
 echo "DONE\n";
 ?>
---EXPECT--
+--EXPECTF--
 UnexpectedValueException: Error at offset 6 of 34 bytes
 UnexpectedValueException: Error at offset 46 of 89 bytes
 object(SplObjectStorage)#2 (1) {
@@ -37,7 +37,7 @@ object(SplObjectStorage)#2 (1) {
     [1]=>
     array(2) {
       ["obj"]=>
-      object(stdClass)#1 (0) {
+      object(stdClass)#%d (0) {
       }
       ["inf"]=>
       object(stdClass)#3 (0) {

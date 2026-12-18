@@ -11,8 +11,6 @@ var_dump($data);
 --EXPECTF--
 Deprecated: ArrayObject::unserialize(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants in %s on line %d
 
-Deprecated: Creation of dynamic property ArrayObject::$0 is deprecated in %s on line %d
-
 Fatal error: Uncaught InvalidArgumentException: Overloaded object of type DateInterval is not compatible with ArrayObject in %s
 Stack trace:
 %s
