@@ -599,7 +599,7 @@ static const php_stream_ops php_stream_unixdg_socket_ops = {
 /* network socket operations */
 
 #ifdef AF_UNIX
-static inline void parse_unix_address(php_stream *stream, php_stream_xport_param *xparam,
+static inline bool parse_unix_address(php_stream *stream, php_stream_xport_param *xparam,
 		struct sockaddr_un *unix_addr)
 {
 	memset(unix_addr, 0, sizeof(*unix_addr));
@@ -608,6 +608,12 @@ static inline void parse_unix_address(php_stream *stream, php_stream_xport_param
 	/* Abstract namespace does not need to be NUL-terminated, while path-based
 	 * sockets should be. */
 	bool is_abstract_ns = xparam->inputs.namelen > 0 && xparam->inputs.name[0] == '\0';
+	if (!is_abstract_ns && xparam->inputs.namelen > 0 && memchr(xparam->inputs.name, '\0', xparam->inputs.namelen)) {
+		if (xparam->want_errortext) {
+			xparam->outputs.error_text = ZSTR_INIT_LITERAL("The socket path must not contain null bytes", 0);
+		}
+		return false;
+	}
 	unsigned long max_length = is_abstract_ns ? sizeof(unix_addr->sun_path) : sizeof(unix_addr->sun_path) - 1;
 
 	/* we need to be binary safe on systems that support an abstract
@@ -625,6 +631,7 @@ static inline void parse_unix_address(php_stream *stream, php_stream_xport_param
 	}
 
 	memcpy(unix_addr->sun_path, xparam->inputs.name, xparam->inputs.namelen);
+	return true;
 }
 #endif
 
@@ -766,6 +773,10 @@ static inline int php_tcp_sockop_bind(php_stream *stream, php_netstream_data_t *
 	if (PHP_STREAM_XPORT_IS_UNIX(stream)) {
 		struct sockaddr_un unix_addr;
 
+		if (!parse_unix_address(stream, xparam, &unix_addr)) {
+			return -1;
+		}
+
 		sock->socket = socket(PF_UNIX, PHP_STREAM_XPORT_IS_UNIX_ST(stream) ? SOCK_STREAM : SOCK_DGRAM, 0);
 
 		if (sock->socket == SOCK_ERR) {
@@ -779,8 +790,6 @@ static inline int php_tcp_sockop_bind(php_stream *stream, php_netstream_data_t *
 		}
 
 		php_network_apply_sockvals(sock->socket, &sockvals);
-
-		parse_unix_address(stream, xparam, &unix_addr);
 
 		int result = bind(sock->socket, (const struct sockaddr *)&unix_addr,
 			(socklen_t) offsetof(struct sockaddr_un, sun_path) + xparam->inputs.namelen);
@@ -911,6 +920,10 @@ static inline int php_tcp_sockop_connect(php_stream *stream, php_netstream_data_
 	if (PHP_STREAM_XPORT_IS_UNIX(stream)) {
 		struct sockaddr_un unix_addr;
 
+		if (!parse_unix_address(stream, xparam, &unix_addr)) {
+			return -1;
+		}
+
 		sock->socket = socket(PF_UNIX, PHP_STREAM_XPORT_IS_UNIX_ST(stream) ? SOCK_STREAM : SOCK_DGRAM, 0);
 
 		if (sock->socket == SOCK_ERR) {
@@ -921,8 +934,6 @@ static inline int php_tcp_sockop_connect(php_stream *stream, php_netstream_data_
 		}
 
 		php_network_apply_sockvals(sock->socket, &sockvals);
-
-		parse_unix_address(stream, xparam, &unix_addr);
 
 		ret = php_network_connect_socket(sock->socket,
 				(const struct sockaddr *)&unix_addr, (socklen_t) offsetof(struct sockaddr_un, sun_path) + xparam->inputs.namelen,

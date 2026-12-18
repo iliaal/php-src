@@ -135,6 +135,12 @@ PHP 8.7 UPGRADE NOTES
     outside the bcrypt alphabet or has non-zero padding bits. Such strings
     could never be verified by password_verify().
 
+- Streams:
+  . A unix:// or udg:// pathname containing a null byte is now rejected.
+    Previously, the kernel ended the path at the null byte, so the operation
+    silently used a different socket than the one named. Abstract namespace
+    names, which start with a null byte, are unchanged.
+
 ========================================
 2. New Features
 ========================================
