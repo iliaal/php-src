@@ -785,6 +785,7 @@ static inline zend_long php_add_var_hash(php_serialize_data_t data, zval *var, b
 	 && (Z_OBJ_P(var)->properties == NULL || GC_REFCOUNT(Z_OBJ_P(var)->properties) == 1)
 	 /* __serialize and __sleep may arbitrarily increase the refcount */
 	 && Z_OBJCE_P(var)->__serialize == NULL
+	 && Z_OBJCE_P(var)->serialize == NULL
 	 && zend_hash_find_known_hash(&Z_OBJCE_P(var)->function_table, ZSTR_KNOWN(ZEND_STR_SLEEP)) == NULL) {
 		return 0;
 	}
@@ -1276,18 +1277,20 @@ again:
 					/* has custom handler */
 					unsigned char *serialized_data = NULL;
 					size_t serialized_length;
+					zval obj;
 
-					if (ce->serialize(struc, &serialized_data, &serialized_length, (zend_serialize_data *)var_hash) == SUCCESS) {
+					ZVAL_OBJ_COPY(&obj, Z_OBJ_P(struc));
+					if (ce->serialize(&obj, &serialized_data, &serialized_length, (zend_serialize_data *)var_hash) == SUCCESS) {
 						char b1[32], b2[32];
-						char *s1 = zend_print_long_to_buf(b1 + sizeof(b1) - 1, ZSTR_LEN(Z_OBJCE_P(struc)->name));
+						char *s1 = zend_print_long_to_buf(b1 + sizeof(b1) - 1, ZSTR_LEN(ce->name));
 						size_t l1 = b1 + sizeof(b1) - 1 - s1;
 						char *s2 = zend_print_long_to_buf(b2 + sizeof(b2) - 1, serialized_length);
 						size_t l2 = b2 + sizeof(b2) - 1 - s2;
-						char *res = smart_str_extend(buf, 2 + l1 + 2 + ZSTR_LEN(Z_OBJCE_P(struc)->name) + 2 + l2 + 2 + serialized_length + 1);
+						char *res = smart_str_extend(buf, 2 + l1 + 2 + ZSTR_LEN(ce->name) + 2 + l2 + 2 + serialized_length + 1);
 						res = zend_mempcpy(res, "C:", 2);
 						res = zend_mempcpy(res, s1, l1);
 						res = zend_mempcpy(res, ":\"", 2);
-						res = zend_mempcpy(res, ZSTR_VAL(Z_OBJCE_P(struc)->name), ZSTR_LEN(Z_OBJCE_P(struc)->name));
+						res = zend_mempcpy(res, ZSTR_VAL(ce->name), ZSTR_LEN(ce->name));
 						res = zend_mempcpy(res, "\":", 2);
 						res = zend_mempcpy(res, s2, l2);
 						res = zend_mempcpy(res, ":{", 2);
@@ -1296,7 +1299,7 @@ again:
 					} else {
 						/* Mark this value in the var_hash, to avoid creating references to it. */
 						zval *var_idx = zend_hash_index_find(&var_hash->ht,
-							(zend_ulong) (uintptr_t) Z_COUNTED_P(struc));
+							(zend_ulong) (uintptr_t) Z_OBJ(obj));
 						if (var_idx) {
 							ZVAL_LONG(var_idx, -1);
 						}
@@ -1305,6 +1308,7 @@ again:
 					if (serialized_data) {
 						efree(serialized_data);
 					}
+					zval_ptr_dtor(&obj);
 					return;
 				}
 
@@ -1333,6 +1337,9 @@ again:
 					}
 				}
 
+				zval obj_copy;
+				ZVAL_OBJ_COPY(&obj_copy, Z_OBJ_P(struc));
+				struc = &obj_copy;
 				incomplete_class = php_var_serialize_class_name(buf, struc);
 
 				if (Z_OBJ_P(struc)->properties == NULL
@@ -1384,6 +1391,7 @@ again:
 					} else {
 						smart_str_appendl(buf, "0:{}", 4);
 					}
+					zval_ptr_dtor(&obj_copy);
 					return;
 				}
 				myht = zend_get_properties_for(struc, ZEND_PROP_PURPOSE_SERIALIZE);
@@ -1395,6 +1403,7 @@ again:
 				}
 				php_var_serialize_nested_data(buf, struc, myht, count, incomplete_class, var_hash, GC_REFCOUNT(myht) > 1);
 				zend_release_properties(myht);
+				zval_ptr_dtor(&obj_copy);
 				return;
 			}
 		case IS_ARRAY: {
