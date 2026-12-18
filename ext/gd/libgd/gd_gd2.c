@@ -740,10 +740,12 @@ static void _gdImageGd2 (gdImagePtr im, gdIOCtx * out, int cs, int fmt)
 		idxPos = gdTell(out);
 		idxSize = ncx * ncy * sizeof(t_chunk_info);
 		GD2_DBG(gd_error("Index size is %d", idxSize));
-		gdSeek(out, idxPos + idxSize);
+		if (!gdSeek(out, idxPos + idxSize)) {
+			gd_error_ex(E_WARNING, "Error from seek: %d", errno);
+			goto fail;
+		}
 
-		chunkIdx = safe_emalloc(idxSize, sizeof(t_chunk_info), 0);
-		memset(chunkIdx, 0, idxSize * sizeof(t_chunk_info));
+		chunkIdx = gdCalloc(1, idxSize);
 	}
 
 	_gdPutColors (im, out);
@@ -818,14 +820,19 @@ static void _gdImageGd2 (gdImagePtr im, gdIOCtx * out, int cs, int fmt)
 		/* Save the position, write the index, restore position (paranoia). */
 		GD2_DBG(gd_error("Seeking %d to write index", idxPos));
 		posSave = gdTell(out);
-		gdSeek(out, idxPos);
+		if (!gdSeek(out, idxPos)) {
+			gd_error_ex(E_WARNING, "Error from seek: %d", errno);
+			goto fail;
+		}
 		GD2_DBG(gd_error("Writing index"));
 		for (x = 0; x < chunkNum; x++) {
 			GD2_DBG(gd_error("Chunk %d size %d offset %d", x, chunkIdx[x].size, chunkIdx[x].offset));
 			gdPutInt(chunkIdx[x].offset, out);
 			gdPutInt(chunkIdx[x].size, out);
 		}
-		gdSeek(out, posSave);
+		if (!gdSeek(out, posSave)) {
+			gd_error_ex(E_WARNING, "Error from seek: %d", errno);
+		}
 	}
 fail:
 	GD2_DBG(gd_error("Freeing memory"));
