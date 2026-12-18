@@ -381,9 +381,10 @@ PHP_MINFO_FUNCTION(apache)
 	const char *apv = php_apache_get_version();
 	smart_str tmp1 = {0};
 	char tmp[1024];
-	int n, max_requests;
+	int n, max_requests = 0;
 	char *p;
-	server_rec *serv = ((php_struct *) SG(server_context))->r->server;
+	php_struct *ctx = SG(server_context);
+	server_rec *serv = ctx ? ctx->r->server : NULL;
 #ifndef PHP_WIN32
 	AP_DECLARE_DATA extern unixd_config_rec ap_unixd_config;
 #endif
@@ -411,28 +412,32 @@ PHP_MINFO_FUNCTION(apache)
 	snprintf(tmp, sizeof(tmp), "%d", MODULE_MAGIC_NUMBER_MAJOR);
 	php_info_print_table_row(2, "Apache API Version", tmp);
 
-	if (serv->server_admin && *(serv->server_admin)) {
+	if (serv && serv->server_admin && *(serv->server_admin)) {
 		php_info_print_table_row(2, "Server Administrator", serv->server_admin);
 	}
 
-	snprintf(tmp, sizeof(tmp), "%s:%u", serv->server_hostname, serv->port);
-	php_info_print_table_row(2, "Hostname:Port", tmp);
+	if (serv) {
+		snprintf(tmp, sizeof(tmp), "%s:%u", serv->server_hostname ? serv->server_hostname : "", serv->port);
+		php_info_print_table_row(2, "Hostname:Port", tmp);
+	}
 
 #ifndef PHP_WIN32
-	snprintf(tmp, sizeof(tmp), "%s(%d)/%d", ap_unixd_config.user_name, ap_unixd_config.user_id, ap_unixd_config.group_id);
+	snprintf(tmp, sizeof(tmp), "%s(%d)/%d", ap_unixd_config.user_name ? ap_unixd_config.user_name : "", ap_unixd_config.user_id, ap_unixd_config.group_id);
 	php_info_print_table_row(2, "User/Group", tmp);
 #endif
 
-	ap_mpm_query(AP_MPMQ_MAX_REQUESTS_DAEMON, &max_requests);
-	snprintf(tmp, sizeof(tmp), "Per Child: %d - Keep Alive: %s - Max Per Connection: %d", max_requests, (serv->keep_alive ? "on":"off"), serv->keep_alive_max);
-	php_info_print_table_row(2, "Max Requests", tmp);
+	if (serv) {
+		ap_mpm_query(AP_MPMQ_MAX_REQUESTS_DAEMON, &max_requests);
+		snprintf(tmp, sizeof(tmp), "Per Child: %d - Keep Alive: %s - Max Per Connection: %d", max_requests, (serv->keep_alive ? "on":"off"), serv->keep_alive_max);
+		php_info_print_table_row(2, "Max Requests", tmp);
 
-	apr_snprintf(tmp, sizeof tmp,
-				 "Connection: %" APR_TIME_T_FMT " - Keep-Alive: %" APR_TIME_T_FMT,
-				 apr_time_sec(serv->timeout), apr_time_sec(serv->keep_alive_timeout));
-	php_info_print_table_row(2, "Timeouts", tmp);
+		apr_snprintf(tmp, sizeof tmp,
+					 "Connection: %" APR_TIME_T_FMT " - Keep-Alive: %" APR_TIME_T_FMT,
+					 apr_time_sec(serv->timeout), apr_time_sec(serv->keep_alive_timeout));
+		php_info_print_table_row(2, "Timeouts", tmp);
 
-	php_info_print_table_row(2, "Virtual Server", (serv->is_virtual ? "Yes" : "No"));
+		php_info_print_table_row(2, "Virtual Server", (serv->is_virtual ? "Yes" : "No"));
+	}
 	php_info_print_table_row(2, "Server Root", ap_server_root);
 	php_info_print_table_row(2, "Loaded Modules", ZSTR_VAL(tmp1.s));
 
@@ -441,8 +446,8 @@ PHP_MINFO_FUNCTION(apache)
 
 	DISPLAY_INI_ENTRIES();
 
-	{
-		const apr_array_header_t *arr = apr_table_elts(((php_struct *) SG(server_context))->r->subprocess_env);
+	if (ctx) {
+		const apr_array_header_t *arr = apr_table_elts(ctx->r->subprocess_env);
 		char *key, *val;
 
 		SECTION("Apache Environment");
@@ -460,9 +465,9 @@ PHP_MINFO_FUNCTION(apache)
 		SECTION("HTTP Headers Information");
 		php_info_print_table_start();
 		php_info_print_table_colspan_header(2, "HTTP Request Headers");
-		php_info_print_table_row(2, "HTTP Request", ((php_struct *) SG(server_context))->r->the_request);
+		php_info_print_table_row(2, "HTTP Request", ctx->r->the_request ? ctx->r->the_request : "");
 
-		arr = apr_table_elts(((php_struct *) SG(server_context))->r->headers_in);
+		arr = apr_table_elts(ctx->r->headers_in);
 		APR_ARRAY_FOREACH_OPEN(arr, key, val)
 			if (!val) {
 				val = "";
@@ -471,7 +476,7 @@ PHP_MINFO_FUNCTION(apache)
 		APR_ARRAY_FOREACH_CLOSE()
 
 		php_info_print_table_colspan_header(2, "HTTP Response Headers");
-		arr = apr_table_elts(((php_struct *) SG(server_context))->r->headers_out);
+		arr = apr_table_elts(ctx->r->headers_out);
 		APR_ARRAY_FOREACH_OPEN(arr, key, val)
 			if (!val) {
 				val = "";
