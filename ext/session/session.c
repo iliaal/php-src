@@ -2727,16 +2727,119 @@ PHP_FUNCTION(session_decode)
 	RETURN_BOOL(php_session_decode(str) == SUCCESS);
 }
 
-static zend_result php_session_start_set_ini(const zend_string *varname, zend_string *new_value) {
-	zend_result ret;
-	smart_str buf ={0};
-	smart_str_appends(&buf, "session");
-	smart_str_appendc(&buf, '.');
-	smart_str_append(&buf, varname);
-	smart_str_0(&buf);
-	ret = zend_alter_ini_entry_ex(buf.s, new_value, PHP_INI_USER, PHP_INI_STAGE_RUNTIME, false);
-	smart_str_free(&buf);
-	return ret;
+static bool php_session_start_option_is_valid(const zend_ini_entry *entry, zend_string *new_value)
+{
+	bool state_is_valid = !PS(rfc1867_enabled) && !SG(headers_sent)
+		&& PS(session_status) != php_session_active;
+
+	if (!(entry->modifiable & PHP_INI_USER)) {
+		return false;
+	}
+	if (entry->on_modify == OnUpdateSaveHandler) {
+		const ps_module *new_module = _php_find_ps_module(ZSTR_VAL(new_value));
+		return state_is_valid && new_module != NULL
+			&& (PS(set_handler) || new_module != ps_user_ptr);
+	}
+	if (entry->on_modify == OnUpdateSerializer) {
+		return state_is_valid && _php_find_ps_serializer(ZSTR_VAL(new_value)) != NULL;
+	}
+	if (entry->on_modify == OnUpdateSaveDir) {
+		if (!state_is_valid || zend_str_has_nul_byte(new_value)) {
+			return false;
+		}
+		const char *p = strchr(ZSTR_VAL(new_value), ';');
+		if (p) {
+			p++;
+			const char *p2 = strchr(p, ';');
+			if (p2) {
+				p = p2 + 1;
+			}
+		} else {
+			p = ZSTR_VAL(new_value);
+		}
+		if (PG(open_basedir) && *PG(open_basedir) && *p) {
+			if (strlen(p) > MAXPATHLEN - 1) {
+				return false;
+			}
+			return php_check_open_basedir_ex(p, 0) == 0;
+		}
+		return true;
+	}
+	if (entry->on_modify == OnUpdateName) {
+		return state_is_valid
+			&& ZSTR_LEN(new_value) != 0
+			&& !zend_str_has_nul_byte(new_value)
+			&& !is_numeric_str_function(new_value, NULL, NULL)
+			&& strpbrk(ZSTR_VAL(new_value), SESSION_FORBIDDEN_CHARS) == NULL;
+	}
+	if (entry->on_modify == OnUpdateCookieLifetime) {
+#ifdef ZEND_ENABLE_ZVAL_LONG64
+		const zend_long maxcookie = ZEND_LONG_MAX - INT_MAX - 1;
+#else
+		const zend_long maxcookie = ZEND_LONG_MAX / 2 - 1;
+#endif
+		zend_long lval = 0;
+		uint8_t type = is_numeric_string_ex(ZSTR_VAL(new_value), ZSTR_LEN(new_value), &lval, NULL, false, NULL, NULL);
+		return state_is_valid && type == IS_LONG && lval >= 0 && lval <= maxcookie;
+	}
+	if (entry->on_modify == OnUpdateSessionStr || entry->on_modify == OnUpdateRefererCheck) {
+		return state_is_valid && !zend_str_has_nul_byte(new_value);
+	}
+	if (entry->on_modify == OnUpdateSessionCookiePath) {
+		return state_is_valid && !zend_str_has_nul_byte(new_value)
+			&& strpbrk(ZSTR_VAL(new_value), SESSION_FORBIDDEN_COOKIE_PATH_CHARS) == NULL;
+	}
+	if (entry->on_modify == OnUpdateSessionCookieDomain) {
+		return state_is_valid && !zend_str_has_nul_byte(new_value)
+			&& strpbrk(ZSTR_VAL(new_value), SESSION_FORBIDDEN_COOKIE_DOMAIN_CHARS) == NULL;
+	}
+	if (entry->on_modify == OnUpdateSessionSameSite) {
+		return state_is_valid
+			&& (ZSTR_LEN(new_value) == 0 || php_is_valid_samesite_value(new_value));
+	}
+	if (entry->on_modify == OnUpdateSidLength || entry->on_modify == OnUpdateSidBits) {
+		char *endptr = NULL;
+		zend_long val = ZEND_STRTOL(ZSTR_VAL(new_value), &endptr, 10);
+		zend_long min = entry->on_modify == OnUpdateSidLength ? 22 : 4;
+		zend_long max = entry->on_modify == OnUpdateSidLength ? PS_MAX_SID_LENGTH : 6;
+		return state_is_valid && endptr != NULL && *endptr == '\0' && val >= min && val <= max;
+	}
+	if (entry->on_modify == OnUpdateSessionGcProbability
+			|| entry->on_modify == OnUpdateSessionDivisor) {
+		zend_string *errstr = NULL;
+		zend_long val = zend_ini_parse_quantity(new_value, &errstr);
+		if (errstr) {
+			zend_string_release(errstr);
+		}
+		return state_is_valid
+			&& (entry->on_modify == OnUpdateSessionDivisor ? val > 0 : val >= 0);
+	}
+	if (entry->on_modify == OnUpdateSessionLong || entry->on_modify == OnUpdateSessionBool
+			|| entry->on_modify == OnUpdateUseOnlyCookies
+			|| entry->on_modify == OnUpdateUseTransSid) {
+		return state_is_valid;
+	}
+	return true;
+}
+
+typedef struct {
+	zend_string *name;
+	zend_string *ini_name;
+	zend_string *value;
+	bool known;
+	bool valid;
+} php_session_start_option;
+
+static void php_session_start_options_free(php_session_start_option *options, uint32_t count)
+{
+	for (uint32_t i = 0; i < count; i++) {
+		zend_string_release(options[i].name);
+		zend_string_release(options[i].ini_name);
+		zend_string_release(options[i].value);
+	}
+	if (options) {
+		efree(options);
+	}
 }
 
 PHP_FUNCTION(session_start)
@@ -2765,11 +2868,19 @@ PHP_FUNCTION(session_start)
 
 	/* set options */
 	if (options) {
+		uint32_t count = 0;
+		uint32_t capacity = zend_hash_num_elements(Z_ARRVAL_P(options));
+		php_session_start_option *parsed = capacity
+			? safe_emalloc(capacity, sizeof(php_session_start_option), 0) : NULL;
+		bool has_invalid = false;
+
 		ZEND_HASH_FOREACH_STR_KEY_VAL(Z_ARRVAL_P(options), zend_string *str_idx, zval *value) {
 			if (UNEXPECTED(!str_idx)) {
 				zend_argument_value_error(1, "must be of type array with keys as string");
+				php_session_start_options_free(parsed, count);
 				RETURN_THROWS();
 			}
+			ZVAL_DEREF(value);
 			switch (Z_TYPE_P(value)) {
 				case IS_STRING:
 				case IS_TRUE:
@@ -2784,6 +2895,7 @@ PHP_FUNCTION(session_start)
 								zend_type_error("%s(): Option \"%pS\" value must be of type compatible with int, \"%pS\" given",
 										get_active_function_name(), str_idx, Z_STR_P(value)
 									       );
+								php_session_start_options_free(parsed, count);
 								RETURN_THROWS();
 							}
 						}
@@ -2791,9 +2903,21 @@ PHP_FUNCTION(session_start)
 					} else {
 						zend_string *tmp_val;
 						zend_string *val = zval_get_tmp_string(value, &tmp_val);
-						if (php_session_start_set_ini(str_idx, val) == FAILURE) {
-							php_error_docref(NULL, E_WARNING, "Setting option \"%pS\" failed", str_idx);
+						smart_str buf = {0};
+						smart_str_appends(&buf, "session.");
+						smart_str_append(&buf, str_idx);
+						smart_str_0(&buf);
+						const zend_ini_entry *entry = zend_hash_find_ptr(EG(ini_directives), buf.s);
+						parsed[count].name = zend_string_copy(str_idx);
+						parsed[count].ini_name = smart_str_extract(&buf);
+						parsed[count].value = zend_string_copy(val);
+						parsed[count].known = entry != NULL;
+						parsed[count].valid = entry == NULL
+							|| php_session_start_option_is_valid(entry, parsed[count].value);
+						if (!parsed[count].valid) {
+							has_invalid = true;
 						}
+						count++;
 						zend_tmp_string_release(tmp_val);
 					}
 					break;
@@ -2801,11 +2925,42 @@ PHP_FUNCTION(session_start)
 					zend_type_error("%s(): Option \"%pS\" must be of type string|int|bool, %s given",
 							get_active_function_name(), str_idx, zend_zval_value_name(value)
 						       );
+					php_session_start_options_free(parsed, count);
 					RETURN_THROWS();
 			}
 		} ZEND_HASH_FOREACH_END();
-	}
 
+		zend_begin_record_errors();
+		for (uint32_t i = 0; i < count; i++) {
+			if (has_invalid && parsed[i].known && parsed[i].valid) {
+				continue;
+			}
+			if (!parsed[i].known) {
+				php_error_docref(NULL, E_WARNING, "Setting option \"%pS\" failed", parsed[i].name);
+			} else if (zend_alter_ini_entry_ex(parsed[i].ini_name, parsed[i].value,
+					PHP_INI_USER, PHP_INI_STAGE_RUNTIME, false) == FAILURE) {
+				if (!EG(exception)) {
+					php_error_docref(NULL, E_WARNING, "Setting option \"%pS\" failed", parsed[i].name);
+				}
+				if (parsed[i].valid) {
+					has_invalid = true;
+					break;
+				}
+			}
+			if (EG(exception)) {
+				break;
+			}
+		}
+		zend_emit_recorded_errors();
+		zend_free_recorded_errors();
+		php_session_start_options_free(parsed, count);
+		if (EG(exception)) {
+			RETURN_THROWS();
+		}
+		if (has_invalid) {
+			RETURN_FALSE;
+		}
+	}
 	php_session_start();
 
 	if (PS(session_status) != php_session_active) {
