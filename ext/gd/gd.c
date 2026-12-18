@@ -1743,7 +1743,11 @@ PHP_FUNCTION(imagecreatefromavif)
 /* {{{ Create a new image from XPM file or URL */
 PHP_FUNCTION(imagecreatefromxpm)
 {
+#ifdef HAVE_GD_BUNDLED
+	_php_image_create_from(INTERNAL_FUNCTION_PARAM_PASSTHRU, PHP_GDIMG_TYPE_XPM, "XPM", NULL, gdImageCreateFromXpmCtx);
+#else
 	_php_image_create_from(INTERNAL_FUNCTION_PARAM_PASSTHRU, PHP_GDIMG_TYPE_XPM, "XPM", NULL, NULL);
+#endif
 }
 /* }}} */
 #endif

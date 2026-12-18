@@ -405,6 +405,7 @@ gdImagePtr gdImageCreateFromXbm(FILE *fd);
 void gdImageXbmCtx(gdImagePtr image, char* file_name, int fg, gdIOCtx * out);
 
 gdImagePtr gdImageCreateFromXpm (char *filename);
+gdImagePtr gdImageCreateFromXpmCtx(gdIOCtxPtr ctx);
 
 void gdImageDestroy(gdImagePtr im);
 
