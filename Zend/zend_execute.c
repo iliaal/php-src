@@ -764,9 +764,9 @@ static bool zend_verify_weak_scalar_type_hint(uint32_t type_mask, zval *arg)
 				return true;
 			}
 		} else if (zend_parse_arg_long_weak(arg, &lval, 0)) {
-			zval_ptr_dtor(arg);
-			ZVAL_LONG(arg, lval);
-			return true;
+			zval tmp;
+			ZVAL_LONG(&tmp, lval);
+			return zval_replace_value(arg, &tmp);
 		} else if (UNEXPECTED(EG(exception))) {
 			return false;
 		}
@@ -774,23 +774,27 @@ static bool zend_verify_weak_scalar_type_hint(uint32_t type_mask, zval *arg)
 	if (type_mask & MAY_BE_DOUBLE) {
 		dval = zend_parse_arg_double_weak(arg, 0);
 		if (EXPECTED(!zend_isnan(dval))) {
-			zval_ptr_dtor(arg);
-			ZVAL_DOUBLE(arg, dval);
-			return true;
+			zval tmp;
+			ZVAL_DOUBLE(&tmp, dval);
+			return zval_replace_value(arg, &tmp);
+		} else if (UNEXPECTED(EG(exception))) {
+			return false;
 		}
 	}
 	if ((type_mask & MAY_BE_STRING) && zend_parse_arg_str_weak(arg, 0)) {
 		/* on success "arg" is converted to IS_STRING */
 		return true;
+	} else if (UNEXPECTED(EG(exception))) {
+		return false;
 	}
 	if ((type_mask & MAY_BE_BOOL) == MAY_BE_BOOL) {
 		zpp_parse_bool_status bval = zend_parse_arg_bool_weak(arg, 0);
 		if (UNEXPECTED(bval == ZPP_PARSE_BOOL_STATUS_ERROR)) {
 			return false;
 		}
-		zval_ptr_dtor(arg);
-		ZVAL_BOOL(arg, bval);
-		return true;
+		zval tmp;
+		ZVAL_BOOL(&tmp, bval);
+		return zval_replace_value(arg, &tmp);
 	}
 	return false;
 }

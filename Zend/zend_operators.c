@@ -777,28 +777,30 @@ try_again:
 			break;
 		case IS_DOUBLE: {
 			/* Casting NAN will cause a warning */
-			zend_string *new_value = zend_double_to_str(Z_DVAL_P(op));
-			zval_ptr_dtor(op);
-			ZVAL_NEW_STR(op, new_value);
+			zval tmp;
+			ZVAL_NEW_STR(&tmp, zend_double_to_str(Z_DVAL_P(op)));
+			zval_replace_value(op, &tmp);
 			break;
 		}
 		case IS_ARRAY:
+			zval tmp;
+			ZVAL_INTERNED_STR(&tmp, ZSTR_KNOWN(ZEND_STR_ARRAY_CAPITALIZED));
 			zend_error(E_WARNING, "Array to string conversion");
-			zval_ptr_dtor(op);
-			ZVAL_INTERNED_STR(op, ZSTR_KNOWN(ZEND_STR_ARRAY_CAPITALIZED));
+			if (!EG(exception)) {
+				zval_replace_value(op, &tmp);
+			}
 			break;
 		case IS_OBJECT: {
 			zval tmp;
 			if (Z_OBJ_HT_P(op)->cast_object(Z_OBJ_P(op), &tmp, IS_STRING) == SUCCESS) {
-				zval_ptr_dtor(op);
-				ZVAL_COPY_VALUE(op, &tmp);
+				zval_replace_value(op, &tmp);
 				return;
 			}
 			if (!EG(exception)) {
 				zend_throw_error(NULL, "Object of class %pS could not be converted to string", Z_OBJCE_P(op)->name);
 			}
-			zval_ptr_dtor(op);
-			ZVAL_EMPTY_STRING(op);
+			ZVAL_EMPTY_STRING(&tmp);
+			zval_replace_value(op, &tmp);
 			break;
 		}
 		case IS_REFERENCE:
@@ -818,9 +820,9 @@ ZEND_API bool ZEND_FASTCALL _try_convert_to_string(zval *op) /* {{{ */
 	if (UNEXPECTED(!str)) {
 		return false;
 	}
-	zval_ptr_dtor(op);
-	ZVAL_STR(op, str);
-	return true;
+	zval tmp;
+	ZVAL_STR(&tmp, str);
+	return zval_replace_value(op, &tmp);
 }
 /* }}} */
 

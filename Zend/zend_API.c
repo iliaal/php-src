@@ -792,8 +792,9 @@ ZEND_API bool ZEND_FASTCALL zend_parse_arg_number_or_str_slow(zval *arg, zval **
 		zend_object *zobj = Z_OBJ_P(arg);
 		zval obj;
 		if (zobj->handlers->cast_object(zobj, &obj, IS_STRING) == SUCCESS) {
-			OBJ_RELEASE(zobj);
-			ZVAL_COPY_VALUE(arg, &obj);
+			if (!zval_replace_value(arg, &obj)) {
+				return false;
+			}
 			*dest = arg;
 			return true;
 		}
@@ -820,8 +821,9 @@ ZEND_API zend_string* ZEND_FASTCALL zend_parse_arg_str_weak(zval *arg, uint32_t 
 		zend_object *zobj = Z_OBJ_P(arg);
 		zval obj;
 		if (zobj->handlers->cast_object(zobj, &obj, IS_STRING) == SUCCESS) {
-			OBJ_RELEASE(zobj);
-			ZVAL_COPY_VALUE(arg, &obj);
+			if (!zval_replace_value(arg, &obj)) {
+				return NULL;
+			}
 			return Z_STR_P(arg);
 		}
 		return NULL;
