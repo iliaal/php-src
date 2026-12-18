@@ -158,6 +158,8 @@ PHP                                                                        NEWS
     (Lazizbek Ergashev, Ilia Alshanetsky)
 
 - Session:
+  . Fixed numeric string session keys decoded as strings that $_SESSION
+    could not access by their integer key. (Ilia Alshanetsky)
   . Fixed upload progress cleanup creating a session and sending a session
     cookie when no file was uploaded. (Ho Hoang Phu)
   . Fixed bug GH-26085 (NULL dereference in upload progress when
