@@ -271,7 +271,7 @@ void fpm_children_bury(void)
 			/* if it's been killed because of dynamic process management
 			 * don't restart it automatically
 			 */
-			if (child && child->idle_kill && WTERMSIG(status) == SIGQUIT) {
+			if (child && child->idle_kill && (WTERMSIG(status) == SIGQUIT || WTERMSIG(status) == SIGKILL)) {
 				restart_child = 0;
 			}
 
