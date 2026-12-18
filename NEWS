@@ -231,6 +231,9 @@ PHP                                                                        NEWS
     set to an empty string. (Ilia Alshanetsky)
 
 - Session:
+  . Fixed session_decode() merging into the existing session with the php
+    and php_binary serializers instead of reinitializing it.
+    (Ilia Alshanetsky)
   . Fixed php_serialize session data with a non-array top-level value being
     accepted as $_SESSION. (jorgsowa)
   . Fixed session_start() continuing after a failed create_sid() when
