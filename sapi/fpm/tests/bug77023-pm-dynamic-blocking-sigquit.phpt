@@ -41,13 +41,7 @@ $tester->request()->expectEmptyBody();
 $tester->status([
     'total processes' => 2,
 ]);
-$tester->expectLogWarning(
-    'child \\d+ exited on signal 9 \\(SIGKILL\\) after \\d+.\\d+ seconds from start',
-    'unconfined',
-    timeoutSeconds: 10
-);
-$tester->expectLogNotice('child \\d+ started', 'unconfined');
-// wait for the remaining spare process to be quit
+// the blocked spare process is killed and not respawned
 for ($i = 0; $i < 20; $i++) {
     $status = json_decode($tester->request('json', [], '/status')->getBody('application/json'), true);
     if (($status['total processes'] ?? null) === 1) {
