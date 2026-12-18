@@ -119,6 +119,7 @@ static inline void php_rinit_session_globals(void) /* {{{ */
 	PS(in_save_handler) = 0;
 	PS(set_handler) = 0;
 	PS(mod_data) = NULL;
+	PS(mod_user_implemented) = 0;
 	PS(mod_user_is_open) = 0;
 	PS(define_sid) = 1;
 	PS(session_vars) = NULL;
@@ -140,6 +141,20 @@ static inline void php_session_cleanup_filename(void) /* {{{ */
 }
 /* }}} */
 
+static bool php_session_mod_is_open(void)
+{
+	return PS(mod_data) || (PS(mod) == &ps_mod_user && PS(mod_user_implemented));
+}
+
+static void php_session_close_mod(void)
+{
+	if (php_session_mod_is_open()) {
+		PS(mod)->s_close(&PS(mod_data));
+	}
+	PS(mod_user_implemented) = 0;
+	PS(mod_user_is_open) = 0;
+}
+
 /* Dispatched by RSHUTDOWN and by php_session_destroy */
 static void php_rshutdown_session_globals(void) /* {{{ */
 {
@@ -148,11 +163,9 @@ static void php_rshutdown_session_globals(void) /* {{{ */
 		zval_ptr_dtor(&PS(http_session_vars));
 		ZVAL_UNDEF(&PS(http_session_vars));
 	}
-	if (PS(mod_data) || PS(mod_user_implemented)) {
-		zend_try {
-			PS(mod)->s_close(&PS(mod_data));
-		} zend_end_try();
-	}
+	zend_try {
+		php_session_close_mod();
+	} zend_end_try();
 	if (PS(id)) {
 		zend_string_release_ex(PS(id), 0);
 		PS(id) = NULL;
@@ -185,7 +198,7 @@ PHPAPI zend_result php_session_destroy(void) /* {{{ */
 		return FAILURE;
 	}
 
-	if (PS(id) && PS(mod)->s_destroy(&PS(mod_data), PS(id)) == FAILURE) {
+	if (PS(id) && (!php_session_mod_is_open() || PS(mod)->s_destroy(&PS(mod_data), PS(id)) == FAILURE)) {
 		retval = FAILURE;
 		if (!EG(exception)) {
 			php_error_docref(NULL, E_WARNING, "Session object destruction failed");
@@ -407,7 +420,7 @@ static zend_long php_session_gc(bool immediate) /* {{{ */
 	bool collect = immediate;
 
 	/* GC must be done before reading session data. */
-	if ((PS(mod_data) || PS(mod_user_implemented))) {
+	if (php_session_mod_is_open()) {
 		if (!collect && PS(gc_probability) > 0) {
 			/* Seed lazily on first GC draw per process. */
 			if (UNEXPECTED(!PS(random_seeded))) {
@@ -538,20 +551,25 @@ static zend_result php_session_initialize(void) /* {{{ */
 }
 /* }}} */
 
-static void php_session_save_current_state(int write) /* {{{ */
+static zend_result php_session_save_current_state(int write)
 {
-	zend_result ret = FAILURE;
+	zend_result ret = SUCCESS;
 
 	if (write) {
 		IF_SESSION_VARS() {
+			ret = FAILURE;
 			zend_string *handler_class_name = PS(mod_user_class_name);
-			const char *handler_function_name;
+			const char *handler_function_name = "write";
 
-			if (PS(mod_data) || PS(mod_user_implemented)) {
+			if (php_session_mod_is_open()) {
 				zend_string *val;
 
 				val = php_session_encode();
-				if (val) {
+				if (!php_session_mod_is_open() || !PS(id)) {
+					if (val) {
+						zend_string_release_ex(val, 0);
+					}
+				} else if (val) {
 					if (PS(lazy_write) && PS(session_vars)
 						&& PS(mod)->s_update_timestamp
 						&& PS(mod)->s_update_timestamp != php_session_update_timestamp
@@ -571,7 +589,7 @@ static void php_session_save_current_state(int write) /* {{{ */
 			}
 
 			if ((ret == FAILURE) && !EG(exception)) {
-				if (!PS(mod_user_implemented)) {
+				if (PS(mod) != &ps_mod_user) {
 					php_error_docref(NULL, E_WARNING, "Failed to write session data (%s). Please "
 									 "verify that the current setting of session.save_path "
 									 "is correct (%s)",
@@ -590,9 +608,8 @@ static void php_session_save_current_state(int write) /* {{{ */
 		}
 	}
 
-	if (PS(mod_data) || PS(mod_user_implemented)) {
-		PS(mod)->s_close(&PS(mod_data));
-	}
+	php_session_close_mod();
+	return ret;
 }
 /* }}} */
 
@@ -1803,9 +1820,9 @@ PHPAPI zend_result php_session_start(void) /* {{{ */
 PHPAPI zend_result php_session_flush(int write) /* {{{ */
 {
 	if (PS(session_status) == php_session_active) {
-		php_session_save_current_state(write);
+		zend_result ret = php_session_save_current_state(write);
 		PS(session_status) = php_session_none;
-		return SUCCESS;
+		return ret;
 	}
 	return FAILURE;
 }
@@ -1819,9 +1836,7 @@ PHPAPI php_session_status php_get_session_status(void)
 static zend_result php_session_abort(void) /* {{{ */
 {
 	if (PS(session_status) == php_session_active) {
-		if (PS(mod_data) || PS(mod_user_implemented)) {
-			PS(mod)->s_close(&PS(mod_data));
-		}
+		php_session_close_mod();
 		PS(session_status) = php_session_none;
 		return SUCCESS;
 	}
@@ -2112,9 +2127,7 @@ PHP_FUNCTION(session_module_name)
 			zval_ptr_dtor_str(return_value);
 			RETURN_FALSE;
 		}
-		if (PS(mod_data) || PS(mod_user_implemented)) {
-			PS(mod)->s_close(&PS(mod_data));
-		}
+		php_session_close_mod();
 		PS(mod_data) = NULL;
 
 		ini_name = ZSTR_INIT_LITERAL("session.save_handler", 0);
@@ -2448,8 +2461,8 @@ PHP_FUNCTION(session_regenerate_id)
 
 	/* Process old session data */
 	if (del_ses) {
-		if (PS(mod)->s_destroy(&PS(mod_data), PS(id)) == FAILURE) {
-			PS(mod)->s_close(&PS(mod_data));
+		if (!PS(id) || !php_session_mod_is_open() || PS(mod)->s_destroy(&PS(mod_data), PS(id)) == FAILURE) {
+			php_session_close_mod();
 			PS(session_status) = php_session_none;
 			if (!EG(exception)) {
 				php_error_docref(NULL, E_WARNING, "Session object destruction failed. ID: %s (path: %s)", PS(mod)->s_name, PS(save_path));
@@ -2459,21 +2472,28 @@ PHP_FUNCTION(session_regenerate_id)
 	} else {
 		zend_result ret;
 		data = php_session_encode();
-		if (data) {
+		if (!php_session_mod_is_open() || !PS(id)) {
+			ret = FAILURE;
+			if (data) {
+				zend_string_release_ex(data, 0);
+			}
+		} else if (data) {
 			ret = PS(mod)->s_write(&PS(mod_data), PS(id), data, PS(gc_maxlifetime));
 			zend_string_release_ex(data, 0);
 		} else {
 			ret = PS(mod)->s_write(&PS(mod_data), PS(id), ZSTR_EMPTY_ALLOC(), PS(gc_maxlifetime));
 		}
 		if (ret == FAILURE) {
-			PS(mod)->s_close(&PS(mod_data));
+			php_session_close_mod();
 			PS(session_status) = php_session_none;
-			php_error_docref(NULL, E_WARNING, "Session write failed. ID: %s (path: %s)", PS(mod)->s_name, PS(save_path));
+			if (!EG(exception)) {
+				php_error_docref(NULL, E_WARNING, "Session write failed. ID: %s (path: %s)", PS(mod)->s_name, PS(save_path));
+			}
 			RETURN_FALSE;
 		}
 	}
 
-	PS(mod)->s_close(&PS(mod_data));
+	php_session_close_mod();
 
 	if (PS(session_status) != php_session_active) {
 		php_error_docref(NULL, E_WARNING, "Session ID cannot be regenerated because the save handler closed the session");
@@ -2513,7 +2533,7 @@ PHP_FUNCTION(session_regenerate_id)
 				PS(id) = NULL;
 				PS(id) = PS(mod)->s_create_sid(&PS(mod_data));
 				if (!PS(id)) {
-					PS(mod)->s_close(&PS(mod_data));
+					php_session_close_mod();
 					PS(session_status) = php_session_none;
 					if (!EG(exception)) {
 						zend_throw_error(NULL, "Failed to create session ID by collision: %s (path: %s)", PS(mod)->s_name, PS(save_path));
@@ -2526,7 +2546,7 @@ PHP_FUNCTION(session_regenerate_id)
 	}
 	/* Read is required to make new session data at this point. */
 	if (PS(mod)->s_read(&PS(mod_data), PS(id), &data, PS(gc_maxlifetime)) == FAILURE) {
-		PS(mod)->s_close(&PS(mod_data));
+		php_session_close_mod();
 		PS(session_status) = php_session_none;
 		if (!EG(exception)) {
 			zend_throw_error(NULL, "Failed to create(read) session ID: %s (path: %s)", PS(mod)->s_name, PS(save_path));
@@ -2572,7 +2592,7 @@ PHP_FUNCTION(session_create_id)
 		}
 	}
 
-	if (!PS(in_save_handler) && PS(session_status) == php_session_active) {
+	if (!PS(in_save_handler) && PS(session_status) == php_session_active && php_session_mod_is_open()) {
 		int limit = 3;
 		while (limit--) {
 			new_id = PS(mod)->s_create_sid(&PS(mod_data));
@@ -2876,7 +2896,12 @@ PHP_FUNCTION(session_write_close)
 	if (PS(session_status) != php_session_active) {
 		RETURN_FALSE;
 	}
-	php_session_flush(1);
+	if (php_session_flush(1) == FAILURE) {
+		if (EG(exception)) {
+			RETURN_THROWS();
+		}
+		RETURN_FALSE;
+	}
 	RETURN_TRUE;
 }
 /* }}} */
