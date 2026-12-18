@@ -39,6 +39,7 @@
 #include "ext/standard/url_scanner_ex.h"
 #include "ext/standard/info.h"
 #include "zend_smart_str.h"
+#include "zend_exceptions.h"
 #include "ext/standard/url.h"
 #include "ext/standard/basic_functions.h"
 #include "ext/standard/head.h"
@@ -544,6 +545,7 @@ static zend_result php_session_initialize(void)
 static void php_session_save_current_state(bool write)
 {
 	zend_result ret = FAILURE;
+	bool validation_threw = false;
 
 	if (write) {
 		IF_SESSION_VARS() {
@@ -557,17 +559,40 @@ static void php_session_save_current_state(bool write)
 					return;
 				}
 
-				if (PS(lazy_write) && PS(session_vars)
+				bool update_timestamp = PS(lazy_write) && PS(session_vars)
 					&& PS(mod)->s_update_timestamp
 					&& PS(mod)->s_update_timestamp != php_session_update_timestamp
-					&& zend_string_equals(val, PS(session_vars))
+					&& zend_string_equals(val, PS(session_vars));
+				bool skip_write = false;
+				if (update_timestamp && ZSTR_LEN(val) == 0
+					&& (!PS(mod_user_implemented)
+						|| !Z_ISUNDEF(PS(mod_user_names).ps_update_timestamp))
 				) {
+					if (!PS(mod)->s_validate_sid
+						|| PS(mod)->s_validate_sid == php_session_validate_sid
+						|| (PS(mod_user_implemented)
+							&& Z_ISUNDEF(PS(mod_user_names).ps_validate_sid))
+					) {
+						update_timestamp = false;
+					} else if (!PS(use_strict_mode)) {
+						zend_string *id = PS(id);
+						if (PS(mod)->s_validate_sid(&PS(mod_data), PS(id)) == FAILURE) {
+							update_timestamp = false;
+						}
+						if (UNEXPECTED(EG(exception) || PS(session_status) != php_session_active || PS(id) != id)) {
+							skip_write = true;
+							validation_threw = EG(exception) && !zend_is_unwind_exit(EG(exception)) && !zend_is_graceful_exit(EG(exception));
+							ret = SUCCESS;
+						}
+					}
+				}
+				if (!skip_write && update_timestamp) {
 					ret = PS(mod)->s_update_timestamp(&PS(mod_data), PS(id), val, PS(gc_maxlifetime));
 					/* The user handler falls back to the write handler if no update timestamp handler is set */
 					if (!Z_ISUNDEF(PS(mod_user_names).ps_update_timestamp)) {
 						handler_function = &PS(mod_user_names).ps_update_timestamp;
 					}
-				} else {
+				} else if (!skip_write) {
 					ret = PS(mod)->s_write(&PS(mod_data), PS(id), val, PS(gc_maxlifetime));
 				}
 				zend_string_release_ex(val, false);
@@ -592,7 +617,18 @@ static void php_session_save_current_state(bool write)
 	}
 
 	if (PS(mod_data) || PS(mod_user_implemented)) {
+		zend_object *exception = validation_threw ? EG(exception) : NULL;
+		if (exception) {
+			EG(exception) = NULL;
+		}
 		PS(mod)->s_close(&PS(mod_data));
+		if (exception) {
+			if (EG(exception)) {
+				zend_exception_set_previous(EG(exception), exception);
+			} else {
+				EG(exception) = exception;
+			}
+		}
 	}
 }
 
