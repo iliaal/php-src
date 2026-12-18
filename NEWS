@@ -156,6 +156,9 @@ PHP                                                                        NEWS
 - SAPI:
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
+  . Fixed LiteSpeed running PHP request shutdown from a fault signal
+    handler instead of letting the crash terminate the worker.
+    (Ilia Alshanetsky)
 
 - Session:
   . Fixed upload progress cleanup creating a session and sending a session
