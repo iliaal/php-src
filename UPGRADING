@@ -185,6 +185,14 @@ PHP 8.7 UPGRADE NOTES
 3. Changes in SAPI modules
 ========================================
 
+- FPM:
+  . An include in the configuration no longer changes the current section.
+    Directives after the include belong to the section that was open in the
+    including file, and each file matched by an include pattern starts in
+    that section. Previously they belonged to the last section of the
+    included file. Error messages after an include also name the line in
+    the including file again.
+
 ========================================
 4. Deprecated Functionality
 ========================================
