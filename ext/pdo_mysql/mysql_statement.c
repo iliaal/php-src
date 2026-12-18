@@ -91,6 +91,12 @@ static int pdo_mysql_stmt_dtor(pdo_stmt_t *stmt) /* {{{ */
 	if (S->in_length) {
 		efree(S->in_length);
 	}
+	if (S->in_values) {
+		for (int i = 0; i < S->num_params; i++) {
+			zval_ptr_dtor(&S->in_values[i]);
+		}
+		efree(S->in_values);
+	}
 #endif
 
 	if (!S->done && php_pdo_stmt_valid_db_obj_handle(stmt)) {
@@ -420,6 +426,8 @@ static int pdo_mysql_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_da
 				b = (PDO_MYSQL_PARAM_BIND*)param->driver_data;
 				*b->is_null = 0;
 				if (PDO_PARAM_TYPE(param->param_type) == PDO_PARAM_NULL || Z_TYPE_P(parameter) == IS_NULL) {
+					zval_ptr_dtor(&S->in_values[param->paramno]);
+					ZVAL_UNDEF(&S->in_values[param->paramno]);
 					*b->is_null = 1;
 					b->buffer_type = MYSQL_TYPE_STRING;
 					b->buffer = NULL;
@@ -495,6 +503,14 @@ static int pdo_mysql_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_da
 				} else {
 					parameter = Z_REFVAL(param->parameter);
 				}
+				if (Z_TYPE_P(parameter) != IS_STRING && Z_TYPE_P(parameter) != IS_FALSE
+						&& Z_TYPE_P(parameter) != IS_TRUE && Z_TYPE_P(parameter) != IS_LONG
+						&& Z_TYPE_P(parameter) != IS_DOUBLE) {
+					PDO_DBG_RETURN(0);
+				}
+				zval_ptr_dtor(&S->in_values[param->paramno]);
+				ZVAL_COPY(&S->in_values[param->paramno], parameter);
+				parameter = &S->in_values[param->paramno];
 				switch (Z_TYPE_P(parameter)) {
 					case IS_STRING:
 						b->buffer_type = MYSQL_TYPE_STRING;
