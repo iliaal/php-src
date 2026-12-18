@@ -20,6 +20,9 @@ PHP                                                                        NEWS
   . With zend.multibyte disabled, declare(encoding=...) no longer emits a
     warning for UTF-8, UTF8, ASCII, and US-ASCII (GH-21538). (Weilin Du)
   . Removed Zend Signals. (dunglas)
+  . Fixed use-after-free in isset()/empty() on a variable-variable when
+    the name's destructor unsets the variable and grows the symbol table.
+    (Ilia Alshanetsky)
 
 - Curl:
   . Negative values for CURLOPT_POSTREDIR are now rejected, causing

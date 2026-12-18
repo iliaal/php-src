@@ -11693,7 +11693,6 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_FUNC_CCONV ZEND_ISSET_ISEMPTY
 		zend_tmp_string_release(tmp_name);
 	}
 
-
 	if (!value) {
 		result = (opline->extended_value & ZEND_ISEMPTY);
 	} else {
@@ -11709,6 +11708,7 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_FUNC_CCONV ZEND_ISSET_ISEMPTY
 			result = !i_zend_is_true(value);
 		}
 	}
+
 
 	ZEND_VM_SMART_BRANCH(result, true);
 }
@@ -21920,7 +21920,6 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_FUNC_CCONV ZEND_ISSET_ISEMPTY
 	if (IS_TMP_VAR != IS_CONST) {
 		zend_tmp_string_release(tmp_name);
 	}
-	zval_ptr_dtor_nogc(EX_VAR(opline->op1.var));
 
 	if (!value) {
 		result = (opline->extended_value & ZEND_ISEMPTY);
@@ -21938,6 +21937,7 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_FUNC_CCONV ZEND_ISSET_ISEMPTY
 		}
 	}
 
+	zval_ptr_dtor_nogc(EX_VAR(opline->op1.var));
 	ZEND_VM_SMART_BRANCH(result, true);
 }
 
@@ -49920,7 +49920,6 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_FUNC_CCONV ZEND_ISSET_ISEMPTY
 		zend_tmp_string_release(tmp_name);
 	}
 
-
 	if (!value) {
 		result = (opline->extended_value & ZEND_ISEMPTY);
 	} else {
@@ -49936,6 +49935,7 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_FUNC_CCONV ZEND_ISSET_ISEMPTY
 			result = !i_zend_is_true(value);
 		}
 	}
+
 
 	ZEND_VM_SMART_BRANCH(result, true);
 }
@@ -64501,7 +64501,6 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_CCONV ZEND_ISSET_ISEMPTY_VAR_
 		zend_tmp_string_release(tmp_name);
 	}
 
-
 	if (!value) {
 		result = (opline->extended_value & ZEND_ISEMPTY);
 	} else {
@@ -64517,6 +64516,7 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_CCONV ZEND_ISSET_ISEMPTY_VAR_
 			result = !i_zend_is_true(value);
 		}
 	}
+
 
 	ZEND_VM_SMART_BRANCH(result, true);
 }
@@ -74628,7 +74628,6 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_CCONV ZEND_ISSET_ISEMPTY_VAR_
 	if (IS_TMP_VAR != IS_CONST) {
 		zend_tmp_string_release(tmp_name);
 	}
-	zval_ptr_dtor_nogc(EX_VAR(opline->op1.var));
 
 	if (!value) {
 		result = (opline->extended_value & ZEND_ISEMPTY);
@@ -74646,6 +74645,7 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_CCONV ZEND_ISSET_ISEMPTY_VAR_
 		}
 	}
 
+	zval_ptr_dtor_nogc(EX_VAR(opline->op1.var));
 	ZEND_VM_SMART_BRANCH(result, true);
 }
 
@@ -102526,7 +102526,6 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_CCONV ZEND_ISSET_ISEMPTY_VAR_
 		zend_tmp_string_release(tmp_name);
 	}
 
-
 	if (!value) {
 		result = (opline->extended_value & ZEND_ISEMPTY);
 	} else {
@@ -102542,6 +102541,7 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_CCONV ZEND_ISSET_ISEMPTY_VAR_
 			result = !i_zend_is_true(value);
 		}
 	}
+
 
 	ZEND_VM_SMART_BRANCH(result, true);
 }
