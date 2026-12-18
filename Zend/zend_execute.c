@@ -2702,6 +2702,7 @@ static zend_never_inline uint8_t slow_index_convert(HashTable *ht, const zval *d
 			if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE)) {
 				GC_ADDREF(ht);
 			}
+			value->lval = Z_RES_HANDLE_P(dim);
 			zend_use_resource_as_offset(dim);
 			if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
 				zend_array_destroy(ht);
@@ -2710,7 +2711,6 @@ static zend_never_inline uint8_t slow_index_convert(HashTable *ht, const zval *d
 			if (EG(exception)) {
 				return IS_NULL;
 			}
-			value->lval = Z_RES_HANDLE_P(dim);
 			return IS_LONG;
 		case IS_FALSE:
 			value->lval = 0;
@@ -2786,6 +2786,7 @@ static zend_never_inline uint8_t slow_index_convert_w(HashTable *ht, const zval 
 			if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE)) {
 				GC_ADDREF(ht);
 			}
+			value->lval = Z_RES_HANDLE_P(dim);
 			zend_use_resource_as_offset(dim);
 			if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
 				if (!GC_REFCOUNT(ht)) {
@@ -2796,7 +2797,6 @@ static zend_never_inline uint8_t slow_index_convert_w(HashTable *ht, const zval 
 			if (EG(exception)) {
 				return IS_NULL;
 			}
-			value->lval = Z_RES_HANDLE_P(dim);
 			return IS_LONG;
 		case IS_FALSE:
 			value->lval = 0;
@@ -3300,11 +3300,27 @@ null_undef_idx:
 		hval = 1;
 		goto num_idx;
 	} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-		zend_use_resource_as_offset(offset);
 		hval = Z_RES_HANDLE_P(offset);
+		GC_TRY_ADDREF(ht);
+		zend_use_resource_as_offset(offset);
+		if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
+			zend_array_destroy(ht);
+			return NULL;
+		}
+		if (EG(exception)) {
+			return NULL;
+		}
 		goto num_idx;
 	} else if (/*OP2_TYPE == IS_CV &&*/ Z_TYPE_P(offset) == IS_UNDEF) {
+		GC_TRY_ADDREF(ht);
 		ZVAL_UNDEFINED_OP2();
+		if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
+			zend_array_destroy(ht);
+			return NULL;
+		}
+		if (EG(exception)) {
+			return NULL;
+		}
 		goto null_undef_idx;
 	} else {
 		zend_illegal_array_offset_isset(offset);
@@ -3319,17 +3335,22 @@ static zend_never_inline bool ZEND_FASTCALL zend_isset_dim_slow(const zval *cont
 	}
 
 	if (/*OP1_TYPE != IS_CONST &&*/ EXPECTED(Z_TYPE_P(container) == IS_OBJECT)) {
-		return Z_OBJ_HT_P(container)->has_dimension(Z_OBJ_P(container), offset, 0);
+		zend_object *obj = Z_OBJ_P(container);
+		GC_ADDREF(obj);
+		bool result = obj->handlers->has_dimension(obj, offset, 0);
+		OBJ_RELEASE(obj);
+		return result;
 	} else if (EXPECTED(Z_TYPE_P(container) == IS_STRING)) { /* string offsets */
 		zend_long lval;
+		zend_string *str = Z_STR_P(container);
 
 		if (EXPECTED(Z_TYPE_P(offset) == IS_LONG)) {
 			lval = Z_LVAL_P(offset);
 str_offset:
 			if (UNEXPECTED(lval < 0)) { /* Handle negative offset */
-				lval += (zend_long)Z_STRLEN_P(container);
+				lval += (zend_long)ZSTR_LEN(str);
 			}
-			if (EXPECTED(lval >= 0) && (size_t)lval < Z_STRLEN_P(container)) {
+			if (EXPECTED(lval >= 0) && (size_t)lval < ZSTR_LEN(str)) {
 				return true;
 			} else {
 				return false;
@@ -3341,7 +3362,15 @@ str_offset:
 			if (Z_TYPE_P(offset) < IS_STRING /* simple scalar types */
 					|| (Z_TYPE_P(offset) == IS_STRING /* or numeric string */
 						&& IS_LONG == is_numeric_string(Z_STRVAL_P(offset), Z_STRLEN_P(offset), NULL, NULL, 0))) {
+				GC_TRY_ADDREF(str);
 				lval = zval_get_long_ex(offset, /* is_strict */ true);
+				if (!(GC_FLAGS(str) & IS_STR_INTERNED) && !GC_DELREF(str)) {
+					zend_string_efree(str);
+					return false;
+				}
+				if (EG(exception)) {
+					return false;
+				}
 				goto str_offset;
 			}
 			return false;
@@ -3358,18 +3387,23 @@ static zend_never_inline bool ZEND_FASTCALL zend_isempty_dim_slow(const zval *co
 	}
 
 	if (/*OP1_TYPE != IS_CONST &&*/ EXPECTED(Z_TYPE_P(container) == IS_OBJECT)) {
-		return !Z_OBJ_HT_P(container)->has_dimension(Z_OBJ_P(container), offset, 1);
+		zend_object *obj = Z_OBJ_P(container);
+		GC_ADDREF(obj);
+		bool result = !obj->handlers->has_dimension(obj, offset, 1);
+		OBJ_RELEASE(obj);
+		return result;
 	} else if (EXPECTED(Z_TYPE_P(container) == IS_STRING)) { /* string offsets */
 		zend_long lval;
+		zend_string *str = Z_STR_P(container);
 
 		if (EXPECTED(Z_TYPE_P(offset) == IS_LONG)) {
 			lval = Z_LVAL_P(offset);
 str_offset:
 			if (UNEXPECTED(lval < 0)) { /* Handle negative offset */
-				lval += (zend_long)Z_STRLEN_P(container);
+				lval += (zend_long)ZSTR_LEN(str);
 			}
-			if (EXPECTED(lval >= 0) && (size_t)lval < Z_STRLEN_P(container)) {
-				return (Z_STRVAL_P(container)[lval] == '0');
+			if (EXPECTED(lval >= 0) && (size_t)lval < ZSTR_LEN(str)) {
+				return (ZSTR_VAL(str)[lval] == '0');
 			} else {
 				return true;
 			}
@@ -3380,7 +3414,15 @@ str_offset:
 			if (Z_TYPE_P(offset) < IS_STRING /* simple scalar types */
 					|| (Z_TYPE_P(offset) == IS_STRING /* or numeric string */
 						&& IS_LONG == is_numeric_string(Z_STRVAL_P(offset), Z_STRLEN_P(offset), NULL, NULL, 0))) {
+				GC_TRY_ADDREF(str);
 				lval = zval_get_long_ex(offset, /* is_strict */ true);
+				if (!(GC_FLAGS(str) & IS_STR_INTERNED) && !GC_DELREF(str)) {
+					zend_string_efree(str);
+					return true;
+				}
+				if (EG(exception)) {
+					return true;
+				}
 				goto str_offset;
 			}
 			return true;
@@ -3430,15 +3472,31 @@ num_key:
 		hval = 1;
 		goto num_key;
 	} else if (Z_TYPE_P(key) == IS_RESOURCE) {
-		zend_use_resource_as_offset(key);
 		hval = Z_RES_HANDLE_P(key);
+		GC_TRY_ADDREF(ht);
+		zend_use_resource_as_offset(key);
+		if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
+			zend_array_destroy(ht);
+			return false;
+		}
+		if (EG(exception)) {
+			return false;
+		}
 		goto num_key;
 	} else if (Z_TYPE_P(key) <= IS_NULL) {
+		GC_TRY_ADDREF(ht);
 		if (UNEXPECTED(Z_TYPE_P(key) == IS_UNDEF)) {
 			ZVAL_UNDEFINED_OP1();
 		} else {
 			ZEND_ASSERT(Z_TYPE_P(key) == IS_NULL);
 			zend_error(E_DEPRECATED, "Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead");
+		}
+		if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
+			zend_array_destroy(ht);
+			return false;
+		}
+		if (EG(exception)) {
+			return false;
 		}
 		str = ZSTR_EMPTY_ALLOC();
 		goto str_key;

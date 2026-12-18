@@ -355,8 +355,11 @@ static zend_long dom_token_list_offset_convert_to_long(zval *offset, bool *faile
 				offset = Z_REFVAL_P(offset);
 				break;
 			case IS_RESOURCE:
+			{
+				zend_ulong hval = Z_RES_HANDLE_P(offset);
 				zend_use_resource_as_offset(offset);
-				return Z_RES_HANDLE_P(offset);
+				return hval;
+			}
 		}
 	}
 }
