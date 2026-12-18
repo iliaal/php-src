@@ -164,6 +164,16 @@ void pdo_dblib_err_dtor(pdo_dblib_err *err)
 	}
 }
 
+void pdo_dblib_set_error(pdo_dblib_err *err, const char *message)
+{
+	pdo_dblib_err_dtor(err);
+	err->severity = 0;
+	err->oserr = 0;
+	err->dberr = 0;
+	err->lastmsg = estrdup(message);
+	strcpy(err->sqlstate, "HY000");
+}
+
 static PHP_GINIT_FUNCTION(dblib)
 {
 #if defined(ZTS) && (defined(COMPILE_DL_PDO_DBLIB) || defined(COMPILE_DL_PDO_MSSQL))

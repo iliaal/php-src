@@ -116,6 +116,7 @@ typedef struct {
 } pdo_dblib_err;
 
 void pdo_dblib_err_dtor(pdo_dblib_err *err);
+void pdo_dblib_set_error(pdo_dblib_err *err, const char *message);
 
 typedef struct {
 	LOGINREC	*login;
