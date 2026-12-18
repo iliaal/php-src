@@ -52,6 +52,9 @@ PHP                                                                        NEWS
     3-character names). (Harp404)
   . Fixed bug GH-26205 (Out-of-bounds read in FPM access.format when a
     %{...} placeholder is unterminated). (Woody)
+  . Fixed FPM sending every syslog message at the configured log level and
+    not truncating messages without an errno to log_limit.
+    (Ilia Alshanetsky)
 
 - Intl:
   . Fixed stale global intl error code and message in grapheme and Locale

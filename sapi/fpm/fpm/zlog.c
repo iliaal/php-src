@@ -223,14 +223,12 @@ void vzlog(const char *function, int line, int flags, const char *fmt, va_list a
 		}
 	}
 
-	if (!truncated) {
-		if (flags & ZLOG_HAVE_ERRNO) {
-			len += snprintf(buf + len, buf_size - len,
-					": %s (%d)", strerror(saved_errno), saved_errno);
-			if (len >= zlog_limit || len >= buf_size) {
-				truncated = 1;
-			}
-		}
+	if (!truncated && (flags & ZLOG_HAVE_ERRNO)) {
+		len += snprintf(buf + len, buf_size - len,
+				": %s (%d)", strerror(saved_errno), saved_errno);
+	}
+	if (len >= zlog_limit || len >= buf_size) {
+		truncated = 1;
 	}
 
 	if (truncated) {
@@ -240,7 +238,7 @@ void vzlog(const char *function, int line, int flags, const char *fmt, va_list a
 #ifdef HAVE_SYSLOG_H
 	if (zlog_fd == ZLOG_SYSLOG) {
 		buf[len] = '\0';
-		php_syslog(syslog_priorities[zlog_level], "%s", buf);
+		php_syslog(syslog_priorities[flags & ZLOG_LEVEL_MASK], "%s", buf);
 		buf[len++] = '\n';
 	} else
 #endif
@@ -446,7 +444,7 @@ static ssize_t zlog_stream_buf_flush(struct zlog_stream *stream) /* {{{ */
 #ifdef HAVE_SYSLOG_H
 	if (stream->use_syslog) {
 		zlog_stream_buf_copy_char(stream, '\0');
-		php_syslog(syslog_priorities[zlog_level], "%s", stream->buf.data);
+		php_syslog(syslog_priorities[stream->flags & ZLOG_LEVEL_MASK], "%s", stream->buf.data);
 		--stream->len;
 	}
 #endif
