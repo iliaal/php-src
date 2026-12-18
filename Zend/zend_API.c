@@ -1710,6 +1710,52 @@ ZEND_API void object_properties_init_ex(zend_object *object, HashTable *properti
 }
 /* }}} */
 
+static void object_properties_load_separate(zend_object *object)
+{
+	if (object->properties && UNEXPECTED(GC_REFCOUNT(object->properties) > 1)) {
+		HashTable *old = object->properties;
+		object->properties = zend_array_dup(old);
+		for (int i = 0; i < object->ce->default_properties_count; i++) {
+			zend_property_info *info = object->ce->properties_info_table[i];
+			zval *old_bucket, *bucket;
+			if (!info || !(old_bucket = zend_hash_find(old, info->name))
+			 || Z_TYPE_P(old_bucket) != IS_INDIRECT) {
+				continue;
+			}
+			bucket = zend_hash_find(object->properties, info->name);
+			if (bucket) {
+				zval_ptr_dtor(bucket);
+				ZVAL_INDIRECT(bucket, OBJ_PROP(object, info->offset));
+			} else {
+				zval tmp;
+				ZVAL_INDIRECT(&tmp, OBJ_PROP(object, info->offset));
+				zend_hash_add(object->properties, info->name, &tmp);
+			}
+		}
+		if (EXPECTED(!(GC_FLAGS(old) & IS_ARRAY_IMMUTABLE))) {
+			GC_DELREF(old);
+		}
+	}
+}
+
+static void object_properties_load_dynamic(zend_object *object, zend_string *key, zval *prop)
+{
+	object_properties_load_separate(object);
+	HashTable *ht = zend_std_get_properties_ex(object);
+	zval garbage;
+	zval *existing = zend_hash_find(ht, key);
+
+	ZVAL_UNDEF(&garbage);
+	if (existing && Z_TYPE_P(existing) != IS_INDIRECT) {
+		ZVAL_COPY_VALUE(&garbage, existing);
+		ZVAL_NULL(existing);
+	}
+	zval_add_ref(zend_hash_update(ht, key, prop));
+	if (!Z_ISUNDEF(garbage)) {
+		zval_ptr_dtor(&garbage);
+	}
+}
+
 ZEND_API void object_properties_load(zend_object *object, const HashTable *properties) /* {{{ */
 {
 	zval *prop, tmp;
@@ -1717,6 +1763,9 @@ ZEND_API void object_properties_load(zend_object *object, const HashTable *prope
 	zend_long h;
 	zend_property_info *property_info;
 
+	if (UNEXPECTED(EG(exception))) {
+		return;
+	}
 	ZEND_HASH_FOREACH_KEY_VAL(properties, h, key, prop) {
 		if (key) {
 			if (ZSTR_VAL(key)[0] == '\0') {
@@ -1738,6 +1787,9 @@ ZEND_API void object_properties_load(zend_object *object, const HashTable *prope
 				}
 			} else {
 				property_info = zend_get_property_info(object->ce, key, 1);
+			}
+			if (UNEXPECTED(EG(exception))) {
+				return;
 			}
 			if (property_info != ZEND_WRONG_PROPERTY_INFO &&
 				property_info &&
@@ -1789,12 +1841,27 @@ ZEND_API void object_properties_load(zend_object *object, const HashTable *prope
 					ZVAL_COPY(&val, prop);
 				}
 
+				object_properties_load_separate(object);
 				Z_PROP_FLAG_P(slot) &= ~IS_PROP_REINITABLE;
-				zval_ptr_dtor(slot);
+				zval garbage, bucket_garbage;
+				ZVAL_UNDEF(&bucket_garbage);
+				ZVAL_COPY_VALUE(&garbage, slot);
 				ZVAL_COPY_VALUE(slot, &val);
 				if (object->properties) {
+					zval *existing = zend_hash_find(object->properties, key);
+					if (existing && Z_TYPE_P(existing) != IS_INDIRECT) {
+						ZVAL_COPY_VALUE(&bucket_garbage, existing);
+						ZVAL_NULL(existing);
+					}
 					ZVAL_INDIRECT(&tmp, slot);
 					zend_hash_update(object->properties, key, &tmp);
+				}
+				if (!Z_ISUNDEF(bucket_garbage)) {
+					zval_ptr_dtor(&bucket_garbage);
+				}
+				zval_ptr_dtor(&garbage);
+				if (UNEXPECTED(EG(exception))) {
+					return;
 				}
 			} else {
 				if (UNEXPECTED(object->ce->ce_flags & ZEND_ACC_NO_DYNAMIC_PROPERTIES)) {
@@ -1804,10 +1871,15 @@ ZEND_API void object_properties_load(zend_object *object, const HashTable *prope
 				} else if (!(object->ce->ce_flags & ZEND_ACC_ALLOW_DYNAMIC_PROPERTIES)) {
 					zend_error(E_DEPRECATED, "Creation of dynamic property %pS::$%s is deprecated",
 						object->ce->name, property_info != ZEND_WRONG_PROPERTY_INFO ? zend_get_unmangled_property_name(key): "");
+					if (UNEXPECTED(EG(exception))) {
+						return;
+					}
 				}
 
-				prop = zend_hash_update(zend_std_get_properties_ex(object), key, prop);
-				zval_add_ref(prop);
+				object_properties_load_dynamic(object, key, prop);
+				if (UNEXPECTED(EG(exception))) {
+					return;
+				}
 			}
 		} else {
 			if (UNEXPECTED(object->ce->ce_flags & ZEND_ACC_NO_DYNAMIC_PROPERTIES)) {
@@ -1816,13 +1888,18 @@ ZEND_API void object_properties_load(zend_object *object, const HashTable *prope
 			} else if (!(object->ce->ce_flags & ZEND_ACC_ALLOW_DYNAMIC_PROPERTIES)) {
 				zend_error(E_DEPRECATED, "Creation of dynamic property %pS::$" ZEND_LONG_FMT " is deprecated",
 					object->ce->name, h);
+				if (UNEXPECTED(EG(exception))) {
+					return;
+				}
 			}
 
 			/* Property tables only have string keys */
 			zend_string *name = zend_long_to_str(h);
-			prop = zend_hash_update(zend_std_get_properties_ex(object), name, prop);
+			object_properties_load_dynamic(object, name, prop);
 			zend_string_release_ex(name, false);
-			zval_add_ref(prop);
+			if (UNEXPECTED(EG(exception))) {
+				return;
+			}
 		}
 	} ZEND_HASH_FOREACH_END();
 }
