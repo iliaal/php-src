@@ -109,6 +109,9 @@ PHP                                                                        NEWS
   . Fixed state left by killed processes. (dunglas)
   . Fixed bug GH-25910 (Concurrent Opcache file cache writes could crash
     on ZTS builds). (lazerg, deba12)
+  . Fixed bug GH-8699 (OPcache constant-folded ini_get() values that a
+    per-request PHP_ADMIN_VALUE or per-directory setting can change).
+    (Ilia Alshanetsky)
 
 - OpenSSL:
   . Fixed memory leaks when stream_socket_enable_crypto() is retried after a
