@@ -358,6 +358,9 @@ static zend_long pgsql_handle_doer(pdo_dbh_t *dbh, const zend_string *sql)
 	if (qs != PGRES_COMMAND_OK && qs != PGRES_TUPLES_OK) {
 		pdo_pgsql_error(dbh, qs, pdo_pgsql_sqlstate(res));
 		PQclear(res);
+		if (in_trans && !pgsql_handle_in_transaction(dbh)) {
+			pdo_pgsql_close_lob_streams(dbh);
+		}
 		return -1;
 	}
 	H->pgoid = PQoidValue(res);
@@ -613,6 +616,9 @@ static bool pgsql_handle_commit(pdo_dbh_t *dbh)
 		pdo_pgsql_close_lob_streams(dbh);
 	} else {
 		dbh->in_txn = pgsql_handle_in_transaction(dbh);
+		if (!dbh->in_txn) {
+			pdo_pgsql_close_lob_streams(dbh);
+		}
 	}
 
 	return ret;
@@ -624,6 +630,11 @@ static bool pgsql_handle_rollback(pdo_dbh_t *dbh)
 
 	if (ret) {
 		pdo_pgsql_close_lob_streams(dbh);
+	} else {
+		dbh->in_txn = pgsql_handle_in_transaction(dbh);
+		if (!dbh->in_txn) {
+			pdo_pgsql_close_lob_streams(dbh);
+		}
 	}
 
 	return ret;
