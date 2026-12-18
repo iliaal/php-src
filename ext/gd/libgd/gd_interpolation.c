@@ -1642,7 +1642,9 @@ gdImagePtr gdImageRotateNearestNeighbour(gdImagePtr src, const float degrees, co
 	gdRect bbox;
 	int new_height, new_width;
 
-    gdRotatedImageSize(src, degrees, &bbox);
+    if (gdRotatedImageSize(src, degrees, &bbox) != GD_TRUE) {
+        return NULL;
+    }
     new_width = bbox.width;
     new_height = bbox.height;
 
@@ -1703,7 +1705,9 @@ gdImagePtr gdImageRotateGeneric(gdImagePtr src, const float degrees, const int b
 		return NULL;
 	}
 
-    gdRotatedImageSize(src, degrees, &bbox);
+    if (gdRotatedImageSize(src, degrees, &bbox) != GD_TRUE) {
+        return NULL;
+    }
     new_width = bbox.width;
     new_height = bbox.height;
 
@@ -1754,7 +1758,9 @@ gdImagePtr gdImageRotateBilinear(gdImagePtr src, const float degrees, const int 
 	gdImagePtr dst;
 	gdRect bbox;
 
-	gdRotatedImageSize(src, degrees, &bbox);
+	if (gdRotatedImageSize(src, degrees, &bbox) != GD_TRUE) {
+		return NULL;
+	}
 
 	new_width = bbox.width;
 	new_height = bbox.height;
@@ -1873,7 +1879,9 @@ gdImagePtr gdImageRotateBicubicFixed(gdImagePtr src, const float degrees, const 
 	gdImagePtr dst;
 	gdRect bbox;
 
-	gdRotatedImageSize(src, degrees, &bbox);
+	if (gdRotatedImageSize(src, degrees, &bbox) != GD_TRUE) {
+		return NULL;
+	}
 	new_width = bbox.width;
 	new_height = bbox.height;
 	dst = gdImageCreateTrueColor(new_width, new_height);
