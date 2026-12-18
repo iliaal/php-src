@@ -369,6 +369,8 @@ SAPI_API void sapi_activate(void)
 	SG(sapi_headers).http_status_line = NULL;
 	SG(sapi_headers).mimetype = NULL;
 	SG(headers_sent) = false;
+	SG(in_header_callback) = false;
+	SG(nested_header_send_attempted) = false;
 	SG(read_post_bytes) = 0;
 	SG(request_info).request_body = NULL;
 	SG(request_info).current_user = NULL;
@@ -479,6 +481,8 @@ SAPI_API void sapi_deactivate_destroy(void)
 	sapi_send_headers_free();
 	SG(sapi_started) = 0;
 	SG(headers_sent) = false;
+	SG(in_header_callback) = false;
+	SG(nested_header_send_attempted) = false;
 	SG(request_info).headers_read = 0;
 	SG(global_request_time) = 0;
 }
@@ -791,7 +795,7 @@ SAPI_API zend_result sapi_header_op(sapi_header_op_enum op, void *arg)
 }
 
 
-SAPI_API zend_result sapi_send_headers(void)
+static zend_result sapi_send_headers_internal(void)
 {
 	int retval;
 	zend_result ret = FAILURE;
@@ -824,12 +828,28 @@ SAPI_API zend_result sapi_send_headers(void)
 		SG(sapi_headers).send_default_content_type = 0;
 	}
 
+	bool had_exception = EG(exception) != NULL;
+
 	if (ZEND_FCC_INITIALIZED(SG(send_header_fcc))) {
 		zend_fcall_info_cache fcc = SG(send_header_fcc);
 		/* Prevent triggering the callback multiple times */
 		SG(send_header_fcc) = empty_fcall_info_cache;
+		bool was_in_header_callback = SG(in_header_callback);
+		SG(in_header_callback) = true;
 		zend_call_known_fcc(&fcc, NULL, 0, NULL, NULL);
+		SG(in_header_callback) = was_in_header_callback;
 		zend_fcc_dtor(&fcc);
+	}
+
+	if (SG(nested_header_send_attempted)) {
+		SG(nested_header_send_attempted) = false;
+		return SG(nested_header_send_result);
+	}
+	if (SG(headers_sent)) {
+		return SUCCESS;
+	}
+	if (!had_exception && EG(exception)) {
+		return FAILURE;
 	}
 
 	SG(headers_sent) = true;
@@ -877,6 +897,18 @@ SAPI_API zend_result sapi_send_headers(void)
 	sapi_send_headers_free();
 
 	return ret;
+}
+
+SAPI_API zend_result sapi_send_headers(void)
+{
+	bool nested = SG(in_header_callback);
+	zend_result result = sapi_send_headers_internal();
+
+	if (nested) {
+		SG(nested_header_send_attempted) = true;
+		SG(nested_header_send_result) = result;
+	}
+	return result;
 }
 
 /* {{{ php_post_entries[] */

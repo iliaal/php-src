@@ -1492,6 +1492,9 @@ PHP_FUNCTION(fastcgi_finish_request) /* {{{ */
 	if (!fcgi_is_closed(request)) {
 		php_output_end_all();
 		php_header();
+		if (EG(exception) && !SG(headers_sent)) {
+			RETURN_THROWS();
+		}
 
 		fcgi_end(request);
 		fcgi_close(request, 0, 0);
