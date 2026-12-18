@@ -206,6 +206,10 @@ zend_result zend_enum_build_backed_enum_table(zend_class_entry *ce)
 	uint32_t backing_type = ce->enum_backing_type;
 	ZEND_ASSERT(backing_type != IS_UNDEF);
 
+	if (CE_BACKED_ENUM_TABLE(ce) != NULL) {
+		return SUCCESS;
+	}
+
 	HashTable *backed_enum_table = emalloc(sizeof(HashTable));
 	zend_hash_init(backed_enum_table, 0, NULL, ZVAL_PTR_DTOR, 0);
 	zend_class_set_backed_enum_table(ce, backed_enum_table);
