@@ -354,7 +354,7 @@ ZEND_API zend_result zend_update_exception_properties(INTERNAL_FUNCTION_PARAMETE
 
 	if (previous) {
 		Z_ADDREF_P(previous);
-		zend_update_property_num_checked(zend_ce_exception, Z_OBJ_P(object), ZEND_EXCEPTION_PREVIOUS_OFF, ZSTR_KNOWN(ZEND_STR_PREVIOUS), previous);
+		zend_update_property_num_checked(i_get_exception_base(Z_OBJ_P(object)), Z_OBJ_P(object), ZEND_EXCEPTION_PREVIOUS_OFF, ZSTR_KNOWN(ZEND_STR_PREVIOUS), previous);
 		if (UNEXPECTED(EG(exception))) {
 			return FAILURE;
 		}
