@@ -688,6 +688,7 @@ declared_property:
 							zval_ptr_dtor_str(&key);
 							goto failure;
 						}
+						goto second_try;
 					}
 
 					data = zend_hash_add_new(ht, Z_STR(key), &EG(uninitialized_zval));
