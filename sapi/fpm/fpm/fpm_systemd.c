@@ -1,6 +1,8 @@
 #include "fpm_config.h"
 
 #include <sys/types.h>
+#include <limits.h>
+#include <stdlib.h>
 #include <systemd/sd-daemon.h>
 
 #include "fpm.h"
@@ -86,7 +88,9 @@ int fpm_systemd_conf(void)
 	watchdog = getenv("WATCHDOG_USEC");
 	if (watchdog) {
 		/* usec to msec, and half the configured delay */
-		interval = (int)(atol(watchdog) / 2000L);
+		long interval_ms = atol(watchdog) / 2000L;
+
+		interval = interval_ms > INT_MAX ? INT_MAX : (int) interval_ms;
 		zlog(ZLOG_DEBUG, "WATCHDOG_USEC=%s, interval=%d", watchdog, interval);
 	}
 

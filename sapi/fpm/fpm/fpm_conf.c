@@ -10,6 +10,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <inttypes.h>
+#include <errno.h>
 #ifdef HAVE_GLOB
 # include <glob.h>
 #endif
@@ -52,6 +53,7 @@ static char *fpm_conf_set_integer(zval *value, void **config, intptr_t offset);
 static char *fpm_conf_set_long(zval *value, void **config, intptr_t offset);
 #endif
 static char *fpm_conf_set_time(zval *value, void **config, intptr_t offset);
+static char *fpm_conf_set_time_seconds(zval *value, void **config, intptr_t offset);
 static char *fpm_conf_set_boolean(zval *value, void **config, intptr_t offset);
 static char *fpm_conf_set_string(zval *value, void **config, intptr_t offset);
 static char *fpm_conf_set_log_level(zval *value, void **config, intptr_t offset);
@@ -95,7 +97,7 @@ static const struct ini_value_parser_s ini_fpm_global_options[] = {
 	{ "log_level",                   &fpm_conf_set_log_level,       GO(log_level) },
 	{ "log_limit",                   &fpm_conf_set_integer,         GO(log_limit) },
 	{ "emergency_restart_threshold", &fpm_conf_set_integer,         GO(emergency_restart_threshold) },
-	{ "emergency_restart_interval",  &fpm_conf_set_time,            GO(emergency_restart_interval) },
+	{ "emergency_restart_interval",  &fpm_conf_set_time_seconds,    GO(emergency_restart_interval) },
 	{ "process_control_timeout",     &fpm_conf_set_time,            GO(process_control_timeout) },
 	{ "process.max",                 &fpm_conf_set_integer,         GO(process_max) },
 	{ "process.priority",            &fpm_conf_set_integer,         GO(process_priority) },
@@ -137,7 +139,7 @@ static const struct ini_value_parser_s ini_fpm_pool_options[] = {
 	{ "pm.min_spare_servers",      &fpm_conf_set_integer,     WPO(pm_min_spare_servers) },
 	{ "pm.max_spare_servers",      &fpm_conf_set_integer,     WPO(pm_max_spare_servers) },
 	{ "pm.max_spawn_rate",         &fpm_conf_set_integer,     WPO(pm_max_spawn_rate) },
-	{ "pm.process_idle_timeout",   &fpm_conf_set_time,        WPO(pm_process_idle_timeout) },
+	{ "pm.process_idle_timeout",   &fpm_conf_set_time_seconds, WPO(pm_process_idle_timeout) },
 	{ "pm.max_requests",           &fpm_conf_set_integer,     WPO(pm_max_requests) },
 	{ "pm.status_path",            &fpm_conf_set_string,      WPO(pm_status_path) },
 	{ "pm.status_listen",          &fpm_conf_set_string,      WPO(pm_status_listen) },
@@ -299,12 +301,14 @@ static char *fpm_conf_set_long(zval *value, void **config, intptr_t offset) /* {
 /* }}} */
 #endif
 
-static char *fpm_conf_set_time(zval *value, void **config, intptr_t offset) /* {{{ */
+static char *fpm_conf_set_time_value(zval *value, void **config, intptr_t offset, long max_seconds)
 {
 	char *val = Z_STRVAL_P(value);
-	int len = strlen(val);
+	size_t len = strlen(val);
 	char suffix;
-	int seconds;
+	char *end;
+	long seconds;
+	long multiplier = 1;
 	if (!len) {
 		return "invalid time value";
 	}
@@ -313,32 +317,46 @@ static char *fpm_conf_set_time(zval *value, void **config, intptr_t offset) /* {
 	switch (suffix) {
 		case 'm' :
 			val[len-1] = '\0';
-			seconds = 60 * atoi(val);
+			multiplier = 60;
 			break;
 		case 'h' :
 			val[len-1] = '\0';
-			seconds = 60 * 60 * atoi(val);
+			multiplier = 60 * 60;
 			break;
 		case 'd' :
 			val[len-1] = '\0';
-			seconds = 24 * 60 * 60 * atoi(val);
+			multiplier = 24 * 60 * 60;
 			break;
 		case 's' : /* s is the default suffix */
 			val[len-1] = '\0';
-			suffix = '0';
-			ZEND_FALLTHROUGH;
+			break;
 		default :
 			if (suffix < '0' || suffix > '9') {
 				return "unknown suffix used in time value";
 			}
-			seconds = atoi(val);
 			break;
 	}
 
-	* (int *) ((char *) *config + offset) = seconds;
+	errno = 0;
+	seconds = strtol(val, &end, 10);
+	if (errno || end == val || *end != '\0' || seconds < 0 || seconds > max_seconds / multiplier) {
+		return "invalid time value";
+	}
+	seconds *= multiplier;
+
+	* (int *) ((char *) *config + offset) = (int) seconds;
 	return NULL;
 }
-/* }}} */
+
+static char *fpm_conf_set_time(zval *value, void **config, intptr_t offset)
+{
+	return fpm_conf_set_time_value(value, config, offset, INT_MAX / 1000);
+}
+
+static char *fpm_conf_set_time_seconds(zval *value, void **config, intptr_t offset)
+{
+	return fpm_conf_set_time_value(value, config, offset, INT_MAX);
+}
 
 static char *fpm_conf_set_log_level(zval *value, void **config, intptr_t offset) /* {{{ */
 {
