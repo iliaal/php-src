@@ -249,6 +249,7 @@ static int pgsql_stmt_execute(pdo_stmt_t *stmt)
 		/* using a prepared statement */
 
 		if (!S->is_prepared) {
+			bool retried = false;
 stmt_retry:
 			/* we deferred the prepare until now, because we didn't
 			 * know anything about the parameter types; now we do */
@@ -271,7 +272,7 @@ stmt_retry:
 					 * chance to DEALLOCATE the prepared statements it has created. so, if we hit a 42P05 we
 					 * deallocate it and retry ONCE (thies 2005.12.15)
 					 */
-					if (sqlstate && !strcmp(sqlstate, "42P05")) {
+					if (!retried && sqlstate && !strcmp(sqlstate, "42P05")) {
 						PGresult *res;
 #ifndef HAVE_PQCLOSEPREPARED
 						char buf[100]; /* stmt_name == "pdo_crsr_%08x" */
@@ -280,9 +281,15 @@ stmt_retry:
 #else
 						res = PQclosePrepared(H->server, S->stmt_name);
 #endif
-						if (res) {
+						if (PQresultStatus(res) != PGRES_COMMAND_OK) {
+							pdo_pgsql_error_stmt(stmt, PQresultStatus(res), pdo_pgsql_sqlstate(res));
 							PQclear(res);
+							return 0;
 						}
+						PQclear(res);
+						retried = true;
+						PQclear(S->result);
+						S->result = NULL;
 						goto stmt_retry;
 					} else {
 						pdo_pgsql_error_stmt(stmt, status, sqlstate);
