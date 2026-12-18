@@ -1361,14 +1361,16 @@ PHP_METHOD(SQLite3, setAuthorizer)
 
 	SQLITE3_CHECK_INITIALIZED_FREE_TRAMPOLINE(db_obj, db_obj->initialised, SQLite3, &fcc);
 
-	/* Clear previously set callback */
-	if (ZEND_FCC_INITIALIZED(db_obj->authorizer_fcc)) {
-		zend_fcc_dtor(&db_obj->authorizer_fcc);
-	}
+	zend_fcall_info_cache old_fcc = db_obj->authorizer_fcc;
+	db_obj->authorizer_fcc = empty_fcall_info_cache;
 
 	/* Only enable userland authorizer if argument is not NULL */
 	if (ZEND_FCI_INITIALIZED(fci)) {
 		zend_fcc_dup(&db_obj->authorizer_fcc, &fcc);
+	}
+
+	if (ZEND_FCC_INITIALIZED(old_fcc)) {
+		zend_fcc_dtor(&old_fcc);
 	}
 
 	RETURN_TRUE;
@@ -2326,8 +2328,10 @@ static void php_sqlite3_object_free_storage(zend_object *object) /* {{{ */
 	php_sqlite3_collation *collation;
 
 	/* Release function_name from authorizer */
-	if (ZEND_FCC_INITIALIZED(intern->authorizer_fcc)) {
-		zend_fcc_dtor(&intern->authorizer_fcc);
+	while (ZEND_FCC_INITIALIZED(intern->authorizer_fcc)) {
+		zend_fcall_info_cache fcc = intern->authorizer_fcc;
+		intern->authorizer_fcc = empty_fcall_info_cache;
+		zend_fcc_dtor(&fcc);
 	}
 
 	while (intern->funcs) {

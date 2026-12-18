@@ -199,6 +199,8 @@ PHP                                                                        NEWS
     byte). (dev-null-undefined)
 
 - PDO_SQLite:
+  . Fixed a use-after-free when a Pdo\Sqlite authorizer callback destructor
+    installed a replacement callback. (Ilia Alshanetsky)
   . Fixed bug GH-24990 (Statement unusable after a failed execute()). (lazerg)
 
 - PGSQL:
