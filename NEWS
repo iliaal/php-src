@@ -154,6 +154,8 @@ PHP                                                                        NEWS
     unbinds the property). (Lazizbek Ergashev)
 
 - SAPI:
+  . Fixed LiteSpeed sending extra bytes after a long log message.
+    (Ilia Alshanetsky)
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
 
