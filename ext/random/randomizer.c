@@ -531,6 +531,10 @@ PHP_METHOD(Random_Randomizer, __unserialize)
 	}
 
 	zval *zengine = zend_read_property(randomizer->std.ce, &randomizer->std, "engine", strlen("engine"), /* silent */ true, NULL);
+	if (Z_TYPE_P(zengine) != IS_OBJECT) {
+		zend_throw_exception(NULL, "Invalid serialization data for Random\\Randomizer object", 0);
+		RETURN_THROWS();
+	}
 	randomizer_common_init(randomizer, Z_OBJ_P(zengine));
 }
 /* }}} */
