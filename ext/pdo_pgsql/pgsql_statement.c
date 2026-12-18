@@ -470,6 +470,11 @@ static int pgsql_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *
 						S->param_formats[param->paramno] = 0;
 					} else {
 						convert_to_string(parameter);
+						if (Z_STRLEN_P(parameter) > INT_MAX) {
+							pdo_pgsql_error_stmt_msg(stmt, 0, "22001",
+								"parameter value exceeds the maximum length supported by libpq");
+							return 0;
+						}
 						S->param_values[param->paramno] = Z_STRVAL_P(parameter);
 						S->param_lengths[param->paramno] = Z_STRLEN_P(parameter);
 						S->param_formats[param->paramno] = 0;
