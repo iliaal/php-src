@@ -156,6 +156,8 @@ PHP                                                                        NEWS
 - SAPI:
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
+  . Fixed php-cgi -T with a negative warmup count repeating forever.
+    (Ilia Alshanetsky)
 
 - Session:
   . Fixed upload progress cleanup creating a session and sending a session
