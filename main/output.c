@@ -31,6 +31,8 @@
 
 PHPAPI ZEND_DECLARE_MODULE_GLOBALS(output)
 
+#define PHP_OUTPUT_HANDLER_REMOVED 0x10000
+
 const char php_output_default_handler_name[sizeof("default output handler")] = "default output handler";
 const char php_output_devnull_handler_name[sizeof("null output handler")] = "null output handler";
 
@@ -50,7 +52,7 @@ static inline bool php_output_lock_error(int op);
 static inline void php_output_op(int op, const char *str, size_t len);
 
 static inline php_output_handler *php_output_handler_init(zend_string *name, size_t chunk_size, int flags);
-static inline php_output_handler_status_t php_output_handler_op(php_output_handler *handler, php_output_context *context);
+static inline php_output_handler_status_t php_output_handler_op(php_output_handler *handler, php_output_context *context, bool *handler_removed);
 static inline bool php_output_handler_append(php_output_handler *handler, const php_output_buffer *buf);
 static inline zval *php_output_handler_status(php_output_handler *handler, zval *entry);
 
@@ -256,12 +258,18 @@ PHPAPI zend_result php_output_flush(void)
 	php_output_context context;
 
 	if (OG(active) && (OG(active)->flags & PHP_OUTPUT_HANDLER_FLUSHABLE)) {
+		php_output_handler *handler = OG(active);
+		bool handler_removed = false;
 		php_output_context_init(&context, PHP_OUTPUT_HANDLER_FLUSH);
-		php_output_handler_op(OG(active), &context);
+		php_output_handler_op(handler, &context, &handler_removed);
 		if (context.out.data && context.out.used) {
-			zend_stack_del_top(&OG(handlers));
+			if (!handler_removed) {
+				zend_stack_del_top(&OG(handlers));
+			}
 			php_output_write(context.out.data, context.out.used);
-			zend_stack_push(&OG(handlers), &OG(active));
+			if (!handler_removed) {
+				zend_stack_push(&OG(handlers), &OG(active));
+			}
 		}
 		php_output_context_dtor(&context);
 		return SUCCESS;
@@ -288,7 +296,7 @@ PHPAPI zend_result php_output_clean(void)
 
 	if (OG(active) && (OG(active)->flags & PHP_OUTPUT_HANDLER_CLEANABLE)) {
 		php_output_context_init(&context, PHP_OUTPUT_HANDLER_CLEAN);
-		php_output_handler_op(OG(active), &context);
+		php_output_handler_op(OG(active), &context, NULL);
 		php_output_context_dtor(&context);
 		return SUCCESS;
 	}
@@ -763,7 +771,7 @@ PHPAPI int php_output_get_start_lineno(void)
 static inline bool php_output_lock_error(int op)
 {
 	/* if there's no ob active, ob has been stopped */
-	if (op && OG(active) && OG(running)) {
+	if (op && OG(running)) {
 		/* fatal error */
 		php_output_deactivate();
 		php_error_docref("ref.outcontrol", E_ERROR, "Cannot use output buffering in output buffering display handlers");
@@ -864,7 +872,7 @@ static inline php_output_handler *php_output_handler_init(zend_string *name, siz
 	handler = ecalloc(1, sizeof(php_output_handler));
 	handler->name = zend_string_copy(name);
 	handler->size = chunk_size;
-	handler->flags = flags;
+	handler->flags = flags & ~PHP_OUTPUT_HANDLER_REMOVED;
 	handler->buffer.size = PHP_OUTPUT_HANDLER_INITBUF_SIZE(chunk_size);
 	handler->buffer.data = emalloc(handler->buffer.size);
 
@@ -902,10 +910,14 @@ static inline bool php_output_handler_append(php_output_handler *handler, const 
 
 /* {{{ static php_output_handler_status_t php_output_handler_op(php_output_handler *handler, php_output_context *context)
  * Output handler operation dispatcher, applying context op to the php_output_handler handler */
-static inline php_output_handler_status_t php_output_handler_op(php_output_handler *handler, php_output_context *context)
+static inline php_output_handler_status_t php_output_handler_op(php_output_handler *handler, php_output_context *context, bool *handler_removed)
 {
 	php_output_handler_status_t status;
 	int original_op = context->op;
+
+	if (handler_removed) {
+		*handler_removed = false;
+	}
 
 #if PHP_OUTPUT_DEBUG
 	fprintf(stderr, ">>> op(%d, "
@@ -990,18 +1002,9 @@ static inline php_output_handler_status_t php_output_handler_op(php_output_handl
 					// Check if the handler is still in the list of handlers to
 					// determine if the PHP_OUTPUT_HANDLER_DISABLED flag can
 					// be removed
-					still_have_handler = false;
-					int handler_count = php_output_get_level();
-					if (handler_count) {
-						php_output_handler **handlers = (php_output_handler **) zend_stack_base(&OG(handlers));
-						for (int handler_num = 0; handler_num < handler_count; ++handler_num) {
-							php_output_handler *curr_handler = handlers[handler_num];
-							if (curr_handler == handler) {
-								handler->flags &= (~PHP_OUTPUT_HANDLER_DISABLED);
-								still_have_handler = true;
-								break;
-							}
-						}
+					still_have_handler = !(handler->flags & PHP_OUTPUT_HANDLER_REMOVED);
+					if (still_have_handler) {
+						handler->flags &= (~PHP_OUTPUT_HANDLER_DISABLED);
 					}
 				}
 				if (Z_TYPE(retval) == IS_FALSE) {
@@ -1049,7 +1052,13 @@ static inline php_output_handler_status_t php_output_handler_op(php_output_handl
 	}
 
 	if (!still_have_handler) {
-		// Handler and context will have both already been freed
+		context->op = original_op;
+		if (handler_removed) {
+			*handler_removed = true;
+		}
+		OG(running) = handler;
+		php_output_handler_free(&handler);
+		OG(running) = NULL;
 		return status;
 	}
 
@@ -1112,7 +1121,7 @@ static inline void php_output_op(int op, const char *str, size_t len)
 		if (obh_cnt > 1) {
 			zend_stack_apply_with_argument(&OG(handlers), ZEND_STACK_APPLY_TOPDOWN, php_output_stack_apply_op, &context);
 		} else if ((active = zend_stack_base(&OG(handlers))) && (!((*active)->flags & PHP_OUTPUT_HANDLER_DISABLED))) {
-			php_output_handler_op(*active, &context);
+			php_output_handler_op(*active, &context, NULL);
 		} else {
 			php_output_context_pass(&context);
 		}
@@ -1149,11 +1158,12 @@ static int php_output_stack_apply_op(void *h, void *c)
 	php_output_handler_status_t status;
 	php_output_handler *handler = *(php_output_handler **) h;
 	php_output_context *context = (php_output_context *) c;
+	int level = handler->level;
 
 	if ((was_disabled = (handler->flags & PHP_OUTPUT_HANDLER_DISABLED))) {
 		status = PHP_OUTPUT_HANDLER_FAILURE;
 	} else {
-		status = php_output_handler_op(handler, context);
+		status = php_output_handler_op(handler, context, NULL);
 	}
 
 	/*
@@ -1166,7 +1176,7 @@ static int php_output_stack_apply_op(void *h, void *c)
 
 		case PHP_OUTPUT_HANDLER_SUCCESS:
 			/* swap contexts buffers, unless this is the last handler in the stack */
-			if (handler->level) {
+			if (level) {
 				php_output_context_swap(context);
 			}
 			return 0;
@@ -1175,12 +1185,12 @@ static int php_output_stack_apply_op(void *h, void *c)
 		default:
 			if (was_disabled) {
 				/* pass input along, if it's the last handler in the stack */
-				if (!handler->level) {
+				if (!level) {
 					php_output_context_pass(context);
 				}
 			} else {
 				/* swap buffers, unless this is the last handler */
-				if (handler->level) {
+				if (level) {
 					php_output_context_swap(context);
 				}
 			}
@@ -1197,7 +1207,7 @@ static int php_output_stack_apply_clean(void *h, void *c)
 	php_output_context *context = (php_output_context *) c;
 
 	handler->buffer.used = 0;
-	php_output_handler_op(handler, context);
+	php_output_handler_op(handler, context, NULL);
 	php_output_context_reset(context);
 	return 0;
 }
@@ -1252,6 +1262,7 @@ static int php_output_stack_pop(int flags)
 {
 	php_output_context context;
 	php_output_handler **current, *orphan = OG(active);
+	bool handler_removed = false;
 
 	if (!orphan) {
 		if (!(flags & PHP_OUTPUT_POP_SILENT)) {
@@ -1276,28 +1287,15 @@ static int php_output_stack_pop(int flags)
 			if (flags & PHP_OUTPUT_POP_DISCARD) {
 				context.op |= PHP_OUTPUT_HANDLER_CLEAN;
 			}
-			php_output_handler_op(orphan, &context);
+			php_output_handler_op(orphan, &context, &handler_removed);
 		}
-		// If it isn't still in the stack, cannot free it
-		bool still_have_handler = false;
-		int handler_count = php_output_get_level();
-		if (handler_count) {
-			php_output_handler **handlers = (php_output_handler **) zend_stack_base(&OG(handlers));
-			for (int handler_num = 0; handler_num < handler_count; ++handler_num) {
-				php_output_handler *curr_handler = handlers[handler_num];
-				if (curr_handler == orphan) {
-					still_have_handler = true;
-					break;
-				}
+		if (!handler_removed) {
+			zend_stack_del_top(&OG(handlers));
+			if ((current = zend_stack_top(&OG(handlers)))) {
+				OG(active) = *current;
+			} else {
+				OG(active) = NULL;
 			}
-		}
-
-		/* pop it off the stack */
-		zend_stack_del_top(&OG(handlers));
-		if ((current = zend_stack_top(&OG(handlers)))) {
-			OG(active) = *current;
-		} else {
-			OG(active) = NULL;
 		}
 
 		/* pass output along */
@@ -1305,9 +1303,12 @@ static int php_output_stack_pop(int flags)
 			php_output_write(context.out.data, context.out.used);
 		}
 
-		/* destroy the handler (after write!) */
-		if (still_have_handler) {
-			php_output_handler_free(&orphan);
+		if (!handler_removed) {
+			if (orphan == OG(running)) {
+				orphan->flags |= PHP_OUTPUT_HANDLER_REMOVED;
+			} else {
+				php_output_handler_free(&orphan);
+			}
 		}
 		php_output_context_dtor(&context);
 
