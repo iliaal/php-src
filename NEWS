@@ -168,6 +168,8 @@ PHP                                                                        NEWS
     names with open_basedir). (lazerg, br1p4v3s1)
 
 - Standard:
+  . Fixed mail.log allowing CRLF in the recipient or subject to forge a second
+    log line when no additional headers were given. (Ilia Alshanetsky)
   . Fixed URL rewriting dropping an explicit port 0. (Ilia Alshanetsky)
   . Fixed bug GH-25959 ("consumed" stream filter loses or repeats data).
     (Artem Ukrainskiy)
