@@ -178,16 +178,16 @@ static int fpm_event_queue_add(struct fpm_event_queue_s **queue, struct fpm_even
 	elt->next = NULL;
 	elt->ev = ev;
 
+	if (queue == &fpm_event_queue_fd && module->add && 0 > module->add(ev)) {
+		free(elt);
+		return -1;
+	}
+
 	if (*queue) {
 		(*queue)->prev = elt;
 		elt->next = *queue;
 	}
 	*queue = elt;
-
-	/* ask the event module to add the fd from its own queue */
-	if (*queue == fpm_event_queue_fd && module->add) {
-		module->add(ev);
-	}
 
 	return 0;
 }
