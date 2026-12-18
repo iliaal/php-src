@@ -169,6 +169,8 @@ static zend_always_inline void php_libxml_invalidate_node_list_cache(php_libxml_
 }
 
 PHP_LIBXML_API bool php_libxml_is_tree_read_only(const php_libxml_ref_obj *document, const xmlNode *node);
+PHP_LIBXML_API php_libxml_node_ptr *php_libxml_tree_read_only_begin(xmlNodePtr node);
+PHP_LIBXML_API void php_libxml_tree_read_only_end(php_libxml_node_ptr *ptr);
 
 static zend_always_inline bool php_libxml_is_node_read_only(const php_libxml_ref_obj *document, const xmlNode *node)
 {
@@ -205,6 +207,18 @@ PHP_LIBXML_API unsigned int php_libxml_decrement_node_ptr_ref(php_libxml_node_pt
 PHP_LIBXML_API unsigned int php_libxml_increment_doc_ref(php_libxml_node_object *object, xmlDocPtr docp);
 PHP_LIBXML_API unsigned int php_libxml_decrement_doc_ref_directly(php_libxml_ref_obj *document);
 PHP_LIBXML_API unsigned int php_libxml_decrement_doc_ref(php_libxml_node_object *object);
+
+static zend_always_inline void php_libxml_document_read_only_begin(php_libxml_ref_obj *document)
+{
+	document->read_only_depth++;
+	document->refcount++;
+}
+
+static zend_always_inline void php_libxml_document_read_only_end(php_libxml_ref_obj *document)
+{
+	document->read_only_depth--;
+	php_libxml_decrement_doc_ref_directly(document);
+}
 PHP_LIBXML_API xmlNodePtr php_libxml_import_node(zval *object);
 PHP_LIBXML_API zval *php_libxml_register_export(const zend_class_entry *ce, php_libxml_export_node export_function);
 /* When an explicit freeing of node and children is required */

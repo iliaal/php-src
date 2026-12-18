@@ -376,7 +376,7 @@ static void change_node_zval(xmlNodePtr node, zend_string *value)
 static bool sxe_throw_if_document_read_only(const php_sxe_object *sxe)
 {
 	if (php_libxml_is_node_read_only(sxe->document, sxe->node ? sxe->node->node : NULL)) {
-		zend_throw_error(NULL, "Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress");
+		zend_throw_error(NULL, "Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress");
 		return true;
 	}
 	return false;
@@ -1445,11 +1445,24 @@ PHP_METHOD(SimpleXMLElement, asXML)
 	xmlDocPtr doc = sxe->document->ptr;
 
 	if (filename) {
-		zend_long bytes;
-		if (node->parent && (XML_DOCUMENT_NODE == node->parent->type)) {
-			bytes = sxe->document->handlers->dump_doc_to_file(filename, doc, false, (const char *) doc->encoding);
-		} else {
-			bytes = sxe->document->handlers->dump_node_to_file(filename, doc, node, false, NULL);
+		zend_long bytes = -1;
+		bool bailout = false;
+		php_libxml_ref_obj *document = sxe->document;
+		php_libxml_document_read_only_begin(document);
+		php_libxml_node_ptr *tree = php_libxml_tree_read_only_begin(node);
+		zend_try {
+			if (node->parent && (XML_DOCUMENT_NODE == node->parent->type)) {
+				bytes = document->handlers->dump_doc_to_file(filename, doc, false, (const char *) doc->encoding);
+			} else {
+				bytes = document->handlers->dump_node_to_file(filename, doc, node, false, NULL);
+			}
+		} zend_catch {
+			bailout = true;
+		} zend_end_try();
+		php_libxml_tree_read_only_end(tree);
+		php_libxml_document_read_only_end(document);
+		if (bailout) {
+			zend_bailout();
 		}
 		if (bytes == -1) {
 			RETURN_FALSE;
@@ -2377,6 +2390,10 @@ PHP_METHOD(SimpleXMLElement, __construct)
 	bool       is_url = false, isprefix = false;
 
 	if (zend_parse_parameters(ZEND_NUM_ARGS(), "P|lbSb", &data, &options, &is_url, &ns, &isprefix) == FAILURE) {
+		RETURN_THROWS();
+	}
+
+	if (sxe_throw_if_document_read_only(sxe)) {
 		RETURN_THROWS();
 	}
 

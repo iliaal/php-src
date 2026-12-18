@@ -112,16 +112,16 @@ c
 a
 b
 c
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
 a
 b
 c
 float(0)
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
 string(3) "abc"
 string(3) "xyz"
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
 float(2)
 NULL
