@@ -93,6 +93,8 @@ PHP                                                                        NEWS
     dropped). (merrillh, Ilia Alshanetsky)
 
 - Opcache:
+  . Fixed a crash when the optimizer removed an enclosing try block but
+    kept a finally block reachable through a label. (Ilia Alshanetsky)
   . Fixed bug GH-25926 (Cross-request UAF read in opcache_get_configuration()
     via dangling JIT_G(options) after runtime ini_set('opcache.jit')).
     (David Carlier)
