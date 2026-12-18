@@ -35,7 +35,14 @@ static int fpm_php_zend_ini_alter_master(char *name, int name_length, char *new_
 	if (!ini_entry->on_modify
 			|| ini_entry->on_modify(ini_entry, duplicate,
 				ini_entry->mh_arg1, ini_entry->mh_arg2, ini_entry->mh_arg3, stage) == SUCCESS) {
+		zend_string *old_value = ini_entry->value;
 		ini_entry->value = duplicate;
+		if (old_value && old_value != ini_entry->orig_value && !ZSTR_IS_INTERNED(old_value)) {
+			if (GC_FLAGS(old_value) & IS_STR_PERSISTENT) {
+				GC_MAKE_PERSISTENT_LOCAL(old_value);
+			}
+			zend_string_release(old_value);
+		}
 		/* when mode == ZEND_INI_USER keep unchanged to allow ZEND_INI_PERDIR (.user.ini) */
 		if (mode == ZEND_INI_SYSTEM) {
 			ini_entry->modifiable = mode;
