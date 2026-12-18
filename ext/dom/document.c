@@ -1288,6 +1288,12 @@ PHP_METHOD(DOMDocument, __construct)
 		RETURN_THROWS();
 	}
 
+	intern = Z_DOMOBJ_P(ZEND_THIS);
+	if (intern->document != NULL && intern->document->read_only_depth > 0) {
+		php_dom_throw_read_only_node_error(intern->document);
+		return;
+	}
+
 	docp = xmlNewDoc(BAD_CAST version);
 
 	if (!docp) {
@@ -1299,7 +1305,6 @@ PHP_METHOD(DOMDocument, __construct)
 		docp->encoding = xmlStrdup((const xmlChar *) encoding);
 	}
 
-	intern = Z_DOMOBJ_P(ZEND_THIS);
 	olddoc = (xmlDocPtr) dom_object_get_node(intern);
 	if (olddoc != NULL) {
 		php_libxml_decrement_node_ptr((php_libxml_node_object *) intern);
@@ -1501,6 +1506,11 @@ static void php_dom_finish_loading_document(zval *this, zval *return_value, xmlD
 		RETURN_FALSE;
 
 	dom_object *intern = Z_DOMOBJ_P(this);
+	if (intern->document != NULL && intern->document->read_only_depth > 0) {
+		php_dom_throw_read_only_node_error(intern->document);
+		xmlFreeDoc(newdoc);
+		RETURN_FALSE;
+	}
 	size_t old_modification_nr = 0;
 	if (intern != NULL) {
 		php_libxml_class_type class_type = PHP_LIBXML_CLASS_LEGACY;
@@ -1777,11 +1787,14 @@ static int dom_perform_xinclude(xmlDocPtr docp, dom_object *intern, zend_long fl
  * what C14N does in dom_canonicalization(). */
 typedef struct {
 	HashTable links;
+	php_libxml_ref_obj *document;
 	bool active;
 } dom_validate_ns_guard;
 
-static void dom_validate_ns_guard_begin(dom_validate_ns_guard *guard, xmlDocPtr docp)
+static void dom_validate_ns_guard_begin(dom_validate_ns_guard *guard, php_libxml_ref_obj *document, xmlDocPtr docp)
 {
+	guard->document = document;
+	document->read_only_depth++;
 	guard->active = php_dom_follow_spec_node((const xmlNode *) docp);
 	if (guard->active) {
 		zend_hash_init(&guard->links, 0, NULL, NULL, false);
@@ -1798,6 +1811,7 @@ static void dom_validate_ns_guard_end(dom_validate_ns_guard *guard)
 		dom_unlink_ns_decls(&guard->links);
 		zend_hash_destroy(&guard->links);
 	}
+	guard->document->read_only_depth--;
 }
 
 /* {{{ Substitutues xincludes in a DomDocument */
@@ -1882,8 +1896,14 @@ PHP_METHOD(DOMDocument, validate)
 	cvp->error    = (xmlValidityErrorFunc) php_libxml_error_handler;
 	cvp->warning  = (xmlValidityErrorFunc) php_libxml_error_handler;
 	dom_validate_ns_guard guard;
-	dom_validate_ns_guard_begin(&guard, docp);
-	int dtd_valid = xmlValidateDocument(cvp, docp);
+	dom_validate_ns_guard_begin(&guard, intern->document, docp);
+	int dtd_valid = 0;
+	bool bailout = false;
+	zend_try {
+		dtd_valid = xmlValidateDocument(cvp, docp);
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
 	dom_validate_ns_guard_end(&guard);
 	if (dtd_valid) {
 		RETVAL_TRUE;
@@ -1893,6 +1913,9 @@ PHP_METHOD(DOMDocument, validate)
 	PHP_LIBXML_RESTORE_GLOBALS(validate);
 
 	xmlFreeValidCtxt(cvp);
+	if (bailout) {
+		zend_bailout();
+	}
 
 }
 /* }}} */
@@ -1979,16 +2002,32 @@ static void dom_document_schema_validate(INTERNAL_FUNCTION_PARAMETERS, int type)
 		valid_opts |= XML_SCHEMA_VAL_VC_I_CREATE;
 	}
 
+	if ((valid_opts & XML_SCHEMA_VAL_VC_I_CREATE) && intern->document->read_only_depth > 0) {
+		php_dom_throw_read_only_node_error(intern->document);
+		xmlSchemaFree(sptr);
+		xmlSchemaFreeValidCtxt(vptr);
+		RETURN_FALSE;
+	}
+
 	PHP_LIBXML_SANITIZE_GLOBALS(validate);
 	xmlSchemaSetValidOptions(vptr, valid_opts);
 	xmlSchemaSetValidErrors(vptr, php_libxml_error_handler, php_libxml_error_handler, vptr);
 	dom_validate_ns_guard guard;
-	dom_validate_ns_guard_begin(&guard, docp);
-	is_valid = xmlSchemaValidateDoc(vptr, docp);
+	dom_validate_ns_guard_begin(&guard, intern->document, docp);
+	is_valid = -1;
+	bool bailout = false;
+	zend_try {
+		is_valid = xmlSchemaValidateDoc(vptr, docp);
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
 	dom_validate_ns_guard_end(&guard);
 	xmlSchemaFree(sptr);
 	xmlSchemaFreeValidCtxt(vptr);
 	PHP_LIBXML_RESTORE_GLOBALS(validate);
+	if (bailout) {
+		zend_bailout();
+	}
 
 	if (is_valid == 0) {
 		RETURN_TRUE;
@@ -2084,11 +2123,20 @@ static void dom_document_relaxNG_validate(INTERNAL_FUNCTION_PARAMETERS, int type
 
 	xmlRelaxNGSetValidErrors(vptr, php_libxml_error_handler, php_libxml_error_handler, vptr);
 	dom_validate_ns_guard guard;
-	dom_validate_ns_guard_begin(&guard, docp);
-	is_valid = xmlRelaxNGValidateDoc(vptr, docp);
+	dom_validate_ns_guard_begin(&guard, intern->document, docp);
+	is_valid = -1;
+	bool bailout = false;
+	zend_try {
+		is_valid = xmlRelaxNGValidateDoc(vptr, docp);
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
 	dom_validate_ns_guard_end(&guard);
 	xmlRelaxNGFree(sptr);
 	xmlRelaxNGFreeValidCtxt(vptr);
+	if (bailout) {
+		zend_bailout();
+	}
 
 	if (is_valid == 0) {
 		RETURN_TRUE;

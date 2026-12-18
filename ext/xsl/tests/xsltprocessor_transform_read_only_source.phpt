@@ -41,7 +41,7 @@ var_dump($proc->transformToXml($doc));
 
 ?>
 --EXPECT--
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress
 string(1) "3"
 int(5)
 string(1) "3"
