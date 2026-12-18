@@ -225,6 +225,11 @@ PHP                                                                        NEWS
   . Fixed a heap over-read in the interactive shell prompt when cli.prompt is
     set to an empty string. (Ilia Alshanetsky)
 
+- SAPI:
+  . Fixed an Apache2handler Location header for an HTTP/1.1 request
+    with a method other than GET or HEAD returning 302 instead of
+    303. (Ilia Alshanetsky)
+
 - Session:
   . Fixed php_serialize session data with a non-array top-level value being
     accepted as $_SESSION. (jorgsowa)

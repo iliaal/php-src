@@ -185,6 +185,11 @@ PHP 8.7 UPGRADE NOTES
 3. Changes in SAPI modules
 ========================================
 
+- Apache2handler:
+  . A Location header without an explicit status now returns 303
+    for an HTTP/1.1 or later request with a method other than GET
+    or HEAD, as the core redirect rule intends, instead of 302.
+
 ========================================
 4. Deprecated Functionality
 ========================================
