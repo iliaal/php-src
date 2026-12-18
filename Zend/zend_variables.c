@@ -98,6 +98,23 @@ ZEND_API void zval_ptr_safe_dtor(zval *zval_ptr)
 	}
 }
 
+ZEND_API bool zval_replace_value(zval *zv, zval *new_value)
+{
+	zval old;
+
+	do {
+		ZVAL_COPY_VALUE(&old, zv);
+		ZVAL_NULL(zv);
+		zval_ptr_dtor(&old);
+		if (UNEXPECTED(EG(exception))) {
+			zval_ptr_dtor(new_value);
+			return false;
+		}
+	} while (Z_TYPE_P(zv) != IS_NULL);
+	ZVAL_COPY_VALUE(zv, new_value);
+	return true;
+}
+
 ZEND_API void zval_internal_ptr_dtor(zval *zval_ptr) /* {{{ */
 {
 	if (Z_REFCOUNTED_P(zval_ptr)) {
