@@ -966,21 +966,14 @@ static void dom_node_insert_before_legacy(zval *return_value, zval *ref, dom_obj
 
 		} else if (child->type == XML_ATTRIBUTE_NODE) {
 			xmlAttrPtr lastattr;
-
-			if (child->ns == NULL)
-				lastattr = xmlHasNsProp(refp->parent, child->name, NULL);
-			else
-				lastattr = xmlHasNsProp(refp->parent, child->name, child->ns->href);
-			if (lastattr != NULL && lastattr->type != XML_ATTRIBUTE_DECL) {
-				if (lastattr != (xmlAttrPtr) child) {
-					xmlUnlinkNode((xmlNodePtr) lastattr);
-					php_libxml_node_free_resource((xmlNodePtr) lastattr);
-				} else {
-					DOM_RET_OBJ(child, intern);
-					return;
-				}
+			while (refp != NULL && refp->type == XML_ATTRIBUTE_NODE && dom_attributes_are_duplicates((xmlAttrPtr) refp, (xmlAttrPtr) child)) {
+				refp = refp->next;
 			}
-			new_child = xmlAddPrevSibling(refp, child);
+			while ((lastattr = dom_find_duplicate_attribute(parentp, (xmlAttrPtr) child)) != NULL) {
+				xmlUnlinkNode((xmlNodePtr) lastattr);
+				php_libxml_node_free_resource((xmlNodePtr) lastattr);
+			}
+			new_child = refp != NULL ? xmlAddPrevSibling(refp, child) : xmlAddChild(parentp, child);
 			if (UNEXPECTED(NULL == new_child)) {
 				goto cannot_add;
 			}
@@ -1013,19 +1006,9 @@ static void dom_node_insert_before_legacy(zval *return_value, zval *ref, dom_obj
 			}
 		} else 	if (child->type == XML_ATTRIBUTE_NODE) {
 			xmlAttrPtr lastattr;
-
-			if (child->ns == NULL)
-				lastattr = xmlHasNsProp(parentp, child->name, NULL);
-			else
-				lastattr = xmlHasNsProp(parentp, child->name, child->ns->href);
-			if (lastattr != NULL && lastattr->type != XML_ATTRIBUTE_DECL) {
-				if (lastattr != (xmlAttrPtr) child) {
-					xmlUnlinkNode((xmlNodePtr) lastattr);
-					php_libxml_node_free_resource((xmlNodePtr) lastattr);
-				} else {
-					DOM_RET_OBJ(child, intern);
-					return;
-				}
+			while ((lastattr = dom_find_duplicate_attribute(parentp, (xmlAttrPtr) child)) != NULL) {
+				xmlUnlinkNode((xmlNodePtr) lastattr);
+				php_libxml_node_free_resource((xmlNodePtr) lastattr);
 			}
 			new_child = xmlAddChild(parentp, child);
 			if (UNEXPECTED(NULL == new_child)) {
@@ -1379,16 +1362,9 @@ static void dom_node_append_child_legacy(zval *return_value, dom_object *intern,
 		}
 	} else 	if (child->type == XML_ATTRIBUTE_NODE) {
 		xmlAttrPtr lastattr;
-
-		if (child->ns == NULL)
-			lastattr = xmlHasNsProp(nodep, child->name, NULL);
-		else
-			lastattr = xmlHasNsProp(nodep, child->name, child->ns->href);
-		if (lastattr != NULL && lastattr->type != XML_ATTRIBUTE_DECL) {
-			if (lastattr != (xmlAttrPtr) child) {
-				xmlUnlinkNode((xmlNodePtr) lastattr);
-				php_libxml_node_free_resource((xmlNodePtr) lastattr);
-			}
+		while ((lastattr = dom_find_duplicate_attribute(nodep, (xmlAttrPtr) child)) != NULL) {
+			xmlUnlinkNode((xmlNodePtr) lastattr);
+			php_libxml_node_free_resource((xmlNodePtr) lastattr);
 		}
 		new_child = xmlAddChild(nodep, child);
 		if (UNEXPECTED(new_child == NULL)) {

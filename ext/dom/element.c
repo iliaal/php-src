@@ -749,11 +749,9 @@ static void dom_element_set_attribute_node_common(INTERNAL_FUNCTION_PARAMETERS, 
 		xmlUnlinkNode((xmlNodePtr) attrp);
 	}
 
-	if (!use_ns && nsp != NULL) {
-		xmlAttrPtr dupattrp = xmlHasNsProp(nodep, attrp->name, nsp->href);
-		if (dupattrp != NULL && dupattrp->type != XML_ATTRIBUTE_DECL) {
-			dom_remove_attribute(nodep, (xmlNodePtr) dupattrp);
-		}
+	xmlAttrPtr dupattrp;
+	while ((dupattrp = dom_find_duplicate_attribute(nodep, attrp)) != NULL) {
+		dom_remove_attribute(nodep, (xmlNodePtr) dupattrp);
 	}
 
 	if (attrp->doc == NULL && nodep->doc != NULL && intern->document != NULL) {
