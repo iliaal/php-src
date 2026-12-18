@@ -274,7 +274,7 @@ static bool odbc_handle_begin(pdo_dbh_t *dbh)
 		pdo_odbc_db_handle *H = (pdo_odbc_db_handle *)dbh->driver_data;
 
 		rc = SQLSetConnectAttr(H->dbc, SQL_ATTR_AUTOCOMMIT, (SQLPOINTER)SQL_AUTOCOMMIT_OFF, SQL_IS_INTEGER);
-		if (rc != SQL_SUCCESS) {
+		if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
 			pdo_odbc_drv_error("SQLSetConnectAttr AUTOCOMMIT = OFF");
 			return false;
 		}
@@ -300,7 +300,7 @@ static bool odbc_handle_commit(pdo_dbh_t *dbh)
 	if (dbh->auto_commit) {
 		/* turn auto-commit back on again */
 		rc = SQLSetConnectAttr(H->dbc, SQL_ATTR_AUTOCOMMIT, (SQLPOINTER)SQL_AUTOCOMMIT_ON, SQL_IS_INTEGER);
-		if (rc != SQL_SUCCESS) {
+		if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
 			pdo_odbc_drv_error("SQLSetConnectAttr AUTOCOMMIT = ON");
 			return false;
 		}
@@ -325,7 +325,7 @@ static bool odbc_handle_rollback(pdo_dbh_t *dbh)
 	if (dbh->auto_commit && H->dbc) {
 		/* turn auto-commit back on again */
 		rc = SQLSetConnectAttr(H->dbc, SQL_ATTR_AUTOCOMMIT, (SQLPOINTER)SQL_AUTOCOMMIT_ON, SQL_IS_INTEGER);
-		if (rc != SQL_SUCCESS) {
+		if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
 			pdo_odbc_drv_error("SQLSetConnectAttr AUTOCOMMIT = ON");
 			return false;
 		}
@@ -355,19 +355,19 @@ static bool odbc_handle_set_attr(pdo_dbh_t *dbh, zend_long attr, zval *val)
 				return false;
 			}
 			if (dbh->auto_commit ^ bval) {
-				dbh->auto_commit = bval;
 				RETCODE rc = SQLSetConnectAttr(
 					H->dbc,
 					SQL_ATTR_AUTOCOMMIT,
-					dbh->auto_commit ? (SQLPOINTER) SQL_AUTOCOMMIT_ON : (SQLPOINTER) SQL_AUTOCOMMIT_OFF,
+					bval ? (SQLPOINTER) SQL_AUTOCOMMIT_ON : (SQLPOINTER) SQL_AUTOCOMMIT_OFF,
 					SQL_IS_INTEGER
 				);
-				if (rc != SQL_SUCCESS) {
+				if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
 					pdo_odbc_drv_error(
-						dbh->auto_commit ? "SQLSetConnectAttr AUTOCOMMIT = ON" : "SQLSetConnectAttr AUTOCOMMIT = OFF"
+						bval ? "SQLSetConnectAttr AUTOCOMMIT = ON" : "SQLSetConnectAttr AUTOCOMMIT = OFF"
 					);
 					return false;
 				}
+				dbh->auto_commit = bval;
 			}
 			return true;
 		default:
@@ -509,7 +509,7 @@ static int pdo_odbc_handle_factory(pdo_dbh_t *dbh, zval *driver_options) /* {{{ 
 
 	rc = SQLSetConnectAttr(H->dbc, SQL_ATTR_AUTOCOMMIT,
 		(SQLPOINTER)(intptr_t)(dbh->auto_commit ? SQL_AUTOCOMMIT_ON : SQL_AUTOCOMMIT_OFF), SQL_IS_INTEGER);
-	if (rc != SQL_SUCCESS) {
+	if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
 		pdo_odbc_drv_error("SQLSetConnectAttr AUTOCOMMIT");
 		goto fail;
 	}
