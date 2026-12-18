@@ -229,6 +229,9 @@ PHP                                                                        NEWS
     set to an empty string. (Ilia Alshanetsky)
 
 - Session:
+  . Fixed the php_binary session decoder leaving an internal placeholder
+    in $_SESSION when a truncated header follows decoded data.
+    (Ilia Alshanetsky)
   . Fixed php_serialize session data with a non-array top-level value being
     accepted as $_SESSION. (jorgsowa)
   . Fixed session_start() continuing after a failed create_sid() when
