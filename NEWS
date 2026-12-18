@@ -225,6 +225,10 @@ PHP                                                                        NEWS
   . Fixed a heap over-read in the interactive shell prompt when cli.prompt is
     set to an empty string. (Ilia Alshanetsky)
 
+- SAPI:
+  . Apache2handler now ignores a Content-Length response header that
+    is not a non-negative integer. (Ilia Alshanetsky)
+
 - Session:
   . Fixed php_serialize session data with a non-array top-level value being
     accepted as $_SESSION. (jorgsowa)
