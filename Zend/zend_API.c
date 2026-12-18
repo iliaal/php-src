@@ -1453,10 +1453,15 @@ static zend_result update_property(zval *val, const zend_property_info *prop_inf
 	if (ZEND_TYPE_IS_SET(prop_info->type)) {
 		zval tmp;
 
+		zend_ast *ast = Z_ASTVAL_P(val);
 		ZVAL_COPY(&tmp, val);
 		if (UNEXPECTED(zval_update_constant_ex(&tmp, prop_info->ce) != SUCCESS)) {
 			zval_ptr_dtor(&tmp);
 			return FAILURE;
+		}
+		if (UNEXPECTED(Z_TYPE_P(val) != IS_CONSTANT_AST || Z_ASTVAL_P(val) != ast)) {
+			zval_ptr_dtor(&tmp);
+			return SUCCESS;
 		}
 		/* property initializers must always be evaluated with strict types */;
 		if (UNEXPECTED(!zend_verify_property_type(prop_info, &tmp, /* strict */ 1))) {
@@ -1479,12 +1484,17 @@ ZEND_API zend_result zend_update_class_constant(zend_class_constant *c, const ze
 	}
 
 	zval tmp;
+	zend_ast *ast = Z_ASTVAL(c->value);
 
 	ZVAL_COPY(&tmp, &c->value);
 	zend_result result = zval_update_constant_ex(&tmp, scope);
 	if (result == FAILURE) {
 		zval_ptr_dtor(&tmp);
 		return FAILURE;
+	}
+	if (UNEXPECTED(Z_TYPE(c->value) != IS_CONSTANT_AST || Z_ASTVAL(c->value) != ast)) {
+		zval_ptr_dtor(&tmp);
+		return SUCCESS;
 	}
 
 	if (UNEXPECTED(!zend_verify_class_constant_type(c, name, &tmp))) {

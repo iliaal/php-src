@@ -774,13 +774,23 @@ ZEND_API zend_result ZEND_FASTCALL zval_update_constant_with_ctx(zval *p, zend_c
 
 		if (ast->kind == ZEND_AST_CONSTANT) {
 			zend_string *name = zend_ast_get_constant_name(ast);
+			zend_ast_ref *ast_ref = Z_AST_P(p);
+			bool ast_is_refcounted = !(GC_FLAGS(ast_ref) & GC_IMMUTABLE);
+			if (ast_is_refcounted) {
+				GC_ADDREF(ast_ref);
+			}
 			const zval *zv = zend_get_constant_ex(name, scope, ast->attr);
+			if (ast_is_refcounted && !GC_DELREF(ast_ref)) {
+				rc_dtor_func((zend_refcounted *)ast_ref);
+			}
 			if (UNEXPECTED(zv == NULL)) {
 				return FAILURE;
 			}
 
-			zval_ptr_dtor_nogc(p);
-			ZVAL_COPY_OR_DUP(p, zv);
+			if (Z_TYPE_P(p) == IS_CONSTANT_AST && Z_ASTVAL_P(p) == ast) {
+				zval_ptr_dtor_nogc(p);
+				ZVAL_COPY_OR_DUP(p, zv);
+			}
 		} else {
 			zval tmp;
 			bool short_circuited;
@@ -799,6 +809,10 @@ ZEND_API zend_result ZEND_FASTCALL zval_update_constant_with_ctx(zval *p, zend_c
 			}
 			if (UNEXPECTED(result != SUCCESS)) {
 				return FAILURE;
+			}
+			if (UNEXPECTED(Z_TYPE_P(p) != IS_CONSTANT_AST || Z_ASTVAL_P(p) != ast)) {
+				zval_ptr_dtor_nogc(&tmp);
+				return SUCCESS;
 			}
 			zval_ptr_dtor_nogc(p);
 			ZVAL_COPY_VALUE(p, &tmp);
