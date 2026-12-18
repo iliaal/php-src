@@ -85,12 +85,16 @@ int fpm_systemd_conf(void)
 
 	watchdog = getenv("WATCHDOG_USEC");
 	if (watchdog) {
-		/* usec to msec, and half the configured delay */
-		interval = (int)(atol(watchdog) / 2000L);
+		long watchdog_usec = atol(watchdog);
+		if (watchdog_usec > 0) {
+			/* usec to msec, and half the configured delay */
+			long interval_ms = watchdog_usec / 2000L;
+			interval = interval_ms < 1 ? 1 : interval_ms > INT_MAX ? INT_MAX : (int) interval_ms;
+		}
 		zlog(ZLOG_DEBUG, "WATCHDOG_USEC=%s, interval=%d", watchdog, interval);
 	}
 
-	if (interval > 1000) {
+	if (interval > 0) {
 		if (fpm_global_config.systemd_interval > 0) {
 			zlog(ZLOG_WARNING, "systemd_interval option ignored");
 		}
