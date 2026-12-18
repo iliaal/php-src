@@ -378,6 +378,18 @@ static int do_callback(zend_fcall_info_cache *fcc, int argc, sqlite3_value **arg
 	int fake_argc;
 	aggregate_context *agg_context = NULL;
 
+	if (!EG(active)) {
+		if (is_agg && !argv) {
+			agg_context = sqlite3_aggregate_context(context, 0);
+			if (agg_context && !Z_ISUNDEF(agg_context->val)) {
+				zval_ptr_dtor(&agg_context->val);
+				ZVAL_UNDEF(&agg_context->val);
+			}
+		}
+		sqlite3_result_error(context, "failed to invoke callback", 0);
+		return FAILURE;
+	}
+
 	if (is_agg) {
 		is_agg = 2;
 	}
