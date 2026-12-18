@@ -3695,6 +3695,14 @@ static zend_always_inline void zend_assign_to_property_reference(
 	void **cache_addr = (prop_op_type == IS_CONST) ? CACHE_ADDR(opline->extended_value & ~ZEND_RETURNS_FUNCTION) : NULL;
 	zend_refcounted *garbage = NULL;
 	zend_property_info *prop_info = NULL;
+	const zval *container_deref = container;
+	zend_object *zobj = NULL;
+
+	ZVAL_DEREF(container_deref);
+	if (Z_TYPE_P(container_deref) == IS_OBJECT) {
+		zobj = Z_OBJ_P(container_deref);
+		GC_ADDREF(zobj);
+	}
 
 	zend_fetch_property_address(variable_ptr, container, container_op_type, prop_ptr, prop_op_type,
 		cache_addr, BP_VAR_W, 0, &prop_info OPLINE_CC EXECUTE_DATA_CC);
@@ -3725,6 +3733,9 @@ static zend_always_inline void zend_assign_to_property_reference(
 	}
 	if (garbage) {
 		GC_DTOR(garbage);
+	}
+	if (zobj) {
+		OBJ_RELEASE(zobj);
 	}
 }
 
