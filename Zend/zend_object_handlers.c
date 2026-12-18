@@ -351,6 +351,23 @@ static ZEND_COLD zend_never_inline bool zend_deprecated_dynamic_property(
 	return true;
 }
 
+static ZEND_COLD zend_never_inline bool zend_undefined_property_warning(
+		zend_object *obj, const zend_string *member) {
+	GC_ADDREF(obj);
+	zend_error(E_WARNING, "Undefined property: %pS::$%pS", obj->ce->name, member);
+	if (UNEXPECTED(GC_REFCOUNT(obj) == 1)) {
+		const zend_class_entry *ce = obj->ce;
+		OBJ_RELEASE(obj);
+		if (!EG(exception)) {
+			zend_throw_error(NULL, "Object was released while accessing property %pS::$%pS",
+				ce->name, member);
+		}
+		return false;
+	}
+	OBJ_RELEASE(obj);
+	return EG(exception) == NULL;
+}
+
 static ZEND_COLD zend_never_inline void zend_readonly_property_unset_error(
 		const zend_class_entry *ce, const zend_string *member) {
 	zend_throw_error(NULL, "Cannot unset readonly property %pS::$%pS",
@@ -1515,8 +1532,9 @@ try_again:
 					if (prop_info) {
 						zend_typed_property_uninitialized_access(prop_info, name);
 						retval = &EG(error_zval);
+					} else if (UNEXPECTED(!zend_undefined_property_warning(zobj, name))) {
+						return &EG(error_zval);
 					} else {
-						zend_error(E_WARNING, "Undefined property: %pS::$%pS", zobj->ce->name, name);
 						/* An error handler may set the property */
 						 if (EXPECTED(Z_TYPE_P(retval) == IS_UNDEF)) {
 							ZVAL_NULL(retval);
@@ -1580,11 +1598,21 @@ try_again:
 					return &EG(error_zval);
 				}
 			}
+			if (UNEXPECTED(EG(exception))) {
+				return &EG(error_zval);
+			}
 			if (UNEXPECTED(!zobj->properties)) {
 				rebuild_object_properties_internal(zobj);
 			}
-			if (UNEXPECTED(type == BP_VAR_RW)) {
-				zend_error(E_WARNING, "Undefined property: %pS::$%pS", zobj->ce->name, name);
+			if (UNEXPECTED(type == BP_VAR_RW)
+					&& UNEXPECTED(!zend_undefined_property_warning(zobj, name))) {
+				return &EG(error_zval);
+			}
+			if (UNEXPECTED(GC_REFCOUNT(zobj->properties) > 1)) {
+				if (EXPECTED(!(GC_FLAGS(zobj->properties) & IS_ARRAY_IMMUTABLE))) {
+					GC_DELREF(zobj->properties);
+				}
+				zobj->properties = zend_array_dup(zobj->properties);
 			}
 			retval = zend_hash_add(zobj->properties, name, &EG(uninitialized_zval));
 		}
