@@ -1168,7 +1168,7 @@ static int fcgi_read_request(fcgi_request *req)
 				continue;
 			}
 			zlen = (unsigned int)Z_STRLEN_P(value);
-			if ((p + 4 + 4 + q->var_len + zlen) >= (buf + sizeof(buf))) {
+			if ((p + 4 + 4 + 7 + q->var_len + zlen) >= (buf + sizeof(buf))) {
 				break;
 			}
 			if (q->var_len < 0x80) {
