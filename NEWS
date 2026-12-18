@@ -37,6 +37,8 @@ PHP                                                                        NEWS
     results on 32-bit platforms, which are then garbled). (Derick)
 
 - DOM:
+  . Fixed crash when reading Dom\Element::$classList on an uninitialized
+    element. (Ilia Alshanetsky)
   . Fixed use-after-free when a php:function() callback of DOMXPath or
     Dom\XPath modifies nodes that are still being evaluated; such
     modifications now throw a DOMException or Error. (Ilia Alshanetsky)

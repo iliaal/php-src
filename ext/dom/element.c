@@ -202,6 +202,8 @@ URL: https://dom.spec.whatwg.org/#dom-element-classlist
 */
 zend_result dom_element_class_list_read(dom_object *obj, zval *retval)
 {
+	DOM_PROP_NODE(xmlNodePtr, nodep, obj);
+
 	zval *cached_token_list = dom_element_class_list_zval(obj);
 	if (Z_ISUNDEF_P(cached_token_list)) {
 		object_init_ex(cached_token_list, dom_token_list_class_entry);
