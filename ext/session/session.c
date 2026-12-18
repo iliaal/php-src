@@ -460,6 +460,11 @@ static zend_result php_session_initialize(void) /* {{{ */
 		return FAILURE;
 	}
 
+	if (PS(in_rfc1867_update) && (!PS(id) || !ZSTR_VAL(PS(id))[0])) {
+		php_session_abort();
+		return FAILURE;
+	}
+
 	/* If there is no ID, use session module to create one */
 	if (!PS(id) || !ZSTR_VAL(PS(id))[0]) {
 		if (PS(id)) {
@@ -480,6 +485,10 @@ static zend_result php_session_initialize(void) /* {{{ */
 	} else if (PS(use_strict_mode) && PS(mod)->s_validate_sid &&
 		PS(mod)->s_validate_sid(&PS(mod_data), PS(id)) == FAILURE
 	) {
+		if (PS(in_rfc1867_update)) {
+			php_session_abort();
+			return FAILURE;
+		}
 		if (PS(id)) {
 			zend_string_release_ex(PS(id), 0);
 			PS(id) = NULL;
