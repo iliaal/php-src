@@ -2,6 +2,11 @@ PHP                                                                        NEWS
 |||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||
 ?? ??? ????, PHP 8.4.30
 
+- CLI:
+  . Fixed the built-in server master hanging on shutdown when it was
+    interrupted without its workers, as the workers were never signalled.
+    (Ilia Alshanetsky)
+
 - Core:
   . Fixed crash on memory limit error before a function saved its current
     opline. (Jorg Sowa)
