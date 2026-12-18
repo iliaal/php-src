@@ -25,6 +25,7 @@
 #include "ext/pdo/php_pdo_driver.h"
 #include "php_pdo_odbc.h"
 #include "php_pdo_odbc_int.h"
+#include "zend_smart_str.h"
 
 enum pdo_odbc_conv_result {
 	PDO_ODBC_CONV_NOT_REQUIRED,
@@ -197,6 +198,44 @@ static bool odbc_bind_param(pdo_stmt_t *stmt, struct pdo_bound_param_data *param
 	return false;
 }
 
+static void odbc_stmt_set_error(pdo_stmt_t *stmt, const char *message)
+{
+	pdo_odbc_stmt *S = (pdo_odbc_stmt*)stmt->driver_data;
+
+	memcpy(stmt->error_code, "HY000", sizeof(stmt->error_code));
+	memcpy(S->einfo.last_state, "HY000", sizeof(S->einfo.last_state));
+	snprintf(S->einfo.last_err_msg, sizeof(S->einfo.last_err_msg), "%s", message);
+	S->einfo.last_error = 0;
+	S->einfo.file = __FILE__;
+	S->einfo.what = "PDOStatement::execute";
+	S->einfo.line = __LINE__;
+}
+
+static bool odbc_buffer_lob(pdo_stmt_t *stmt, pdo_odbc_param *P, php_stream *stm, zval *parameter)
+{
+	zval pinned;
+	smart_str data = {0};
+	char buf[8192];
+	ssize_t len;
+
+	ZVAL_COPY(&pinned, parameter);
+	while ((len = php_stream_read(stm, buf, sizeof(buf))) > 0) {
+		smart_str_appendl(&data, buf, len);
+	}
+	zval_ptr_dtor(&pinned);
+	if (len < 0 || (len == 0 && !php_stream_eof(stm)) || EG(exception)) {
+		smart_str_free(&data);
+		if (!EG(exception)) {
+			odbc_stmt_set_error(stmt, "Failed to read LOB stream");
+		}
+		return false;
+	}
+	P->lob = smart_str_extract(&data);
+	P->len = SQL_LEN_DATA_AT_EXEC(ZSTR_LEN(P->lob));
+	return true;
+}
+
+
 static int odbc_stmt_execute(pdo_stmt_t *stmt)
 {
 	RETCODE rc, rc1;
@@ -243,6 +282,13 @@ static int odbc_stmt_execute(pdo_stmt_t *stmt)
 				parameter = Z_REFVAL(param->parameter);
 			} else {
 				parameter = &param->parameter;
+			}
+			if (P->lob) {
+				rc1 = SQLPutData(S->stmt, ZSTR_VAL(P->lob), ZSTR_LEN(P->lob));
+				if (rc1 != SQL_SUCCESS && rc1 != SQL_SUCCESS_WITH_INFO) {
+					rc = rc1;
+				}
+				continue;
 			}
 			if (Z_TYPE_P(parameter) != IS_RESOURCE) {
 				/* they passed in a string */
@@ -296,16 +342,46 @@ static int odbc_stmt_execute(pdo_stmt_t *stmt)
 				buf = emalloc(8192);
 			}
 
-			do {
-				len = php_stream_read(stm, buf, 8192);
-				if (len == 0) {
-					break;
+			{
+				SQLLEN declared = P->len <= SQL_LEN_DATA_AT_EXEC_OFFSET ? -(P->len - SQL_LEN_DATA_AT_EXEC_OFFSET) : -1;
+				SQLLEN sent = 0;
+				while (declared < 0 || sent < declared) {
+					int amount = 8192;
+					if (declared >= 0 && declared - sent < amount) {
+						amount = (int)(declared - sent);
+					}
+					len = php_stream_read(stm, buf, amount);
+					if (len < 0 || EG(exception)) {
+						SQLCancel(S->stmt);
+						if (!EG(exception)) {
+							odbc_stmt_set_error(stmt, "Failed to read LOB stream");
+						}
+						efree(buf);
+						return 0;
+					}
+					if (len == 0) {
+						break;
+					}
+					rc1 = SQLPutData(S->stmt, buf, len);
+					if (rc1 != SQL_SUCCESS && rc1 != SQL_SUCCESS_WITH_INFO) {
+						rc = rc1;
+						break;
+					}
+					sent += len;
 				}
-				rc1 = SQLPutData(S->stmt, buf, len);
-				if (rc1 != SQL_SUCCESS && rc1 != SQL_SUCCESS_WITH_INFO) {
-					rc = rc1;
+				if (declared == 0 && rc == SQL_NEED_DATA) {
+					rc1 = SQLPutData(S->stmt, "", 0);
+					if (rc1 != SQL_SUCCESS && rc1 != SQL_SUCCESS_WITH_INFO) {
+						rc = rc1;
+					}
 				}
-			} while (1);
+				if (declared >= 0 && sent != declared && rc == SQL_NEED_DATA) {
+					SQLCancel(S->stmt);
+					odbc_stmt_set_error(stmt, "LOB stream ended before its declared length");
+					efree(buf);
+					return 0;
+				}
+			}
 		}
 	}
 
@@ -367,6 +443,9 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 			case PDO_PARAM_EVT_FREE:
 				P = param->driver_data;
 				if (P) {
+					if (P->lob) {
+						zend_string_release(P->lob);
+					}
 					efree(P);
 				}
 				S->params_dirty = true;
@@ -423,6 +502,7 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 				P->len = 0; /* is re-populated each EXEC_PRE */
 				P->outbuflen = 0;
 				P->outbuf = NULL;
+				P->lob = NULL;
 
 				P->is_unicode = pdo_odbc_sqltype_is_unicode(S, sqltype);
 				if (P->is_unicode) {
@@ -470,6 +550,10 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 
 			case PDO_PARAM_EVT_EXEC_PRE:
 				P = param->driver_data;
+				if (P->lob) {
+					zend_string_release(P->lob);
+					P->lob = NULL;
+				}
 				if (!Z_ISREF(param->parameter)) {
 					parameter = &param->parameter;
 				} else {
@@ -510,13 +594,23 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 								} while (1);
 
 							} else {
-								P->len = SQL_LEN_DATA_AT_EXEC(sb.sb.st_size);
+								zend_off_t pos = php_stream_tell(stm);
+								if (!stm->readfilters.head && sb.sb.st_size >= 0 && pos >= 0 && sb.sb.st_size > 0) {
+									zend_off_t remaining = pos < sb.sb.st_size ? sb.sb.st_size - pos : 0;
+									P->len = SQL_LEN_DATA_AT_EXEC(remaining);
+								} else {
+									if (!odbc_buffer_lob(stmt, P, stm, parameter)) {
+										return 0;
+									}
+								}
 							}
 						} else {
 							if (P->outbuf) {
 								P->len = 0;
 							} else {
-								P->len = SQL_LEN_DATA_AT_EXEC(0);
+								if (!odbc_buffer_lob(stmt, P, stm, parameter)) {
+									return 0;
+								}
 							}
 						}
 					} else {
