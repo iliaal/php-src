@@ -370,8 +370,11 @@ static zend_never_inline zend_ulong spl_offset_convert_to_ulong_slow(const zval 
 			offset = Z_REFVAL_P(offset);
 			goto try_again;
 		case IS_RESOURCE:
+		{
+			zend_ulong hval = Z_RES_HANDLE_P(offset);
 			zend_use_resource_as_offset(offset);
-			return Z_RES_HANDLE_P(offset);
+			return hval;
+		}
 	}
 
 	/* Use SplFixedArray name from the CE */
