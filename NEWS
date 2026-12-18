@@ -156,6 +156,8 @@ PHP                                                                        NEWS
 - SAPI:
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
+  . Fixed php-cgi ignoring SIGTERM and SIGUSR1 while blocked on FastCGI
+    input or output. (Ilia Alshanetsky)
 
 - Session:
   . Fixed upload progress cleanup creating a session and sending a session
