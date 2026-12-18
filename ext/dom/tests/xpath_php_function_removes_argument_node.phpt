@@ -28,10 +28,10 @@ foreach ($res as $r) {
 echo "done\n";
 ?>
 --EXPECT--
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
 string(1) "a"
 string(1) "a"
 string(1) "a"
