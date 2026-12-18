@@ -1685,14 +1685,28 @@ static sdlPtr get_sdl_from_cache(const char *fn, const char *uri, size_t uri_len
 	struct stat st;
 	char *in, *buf;
 
-	f = open(fn, O_RDONLY|O_BINARY);
+	f = open(fn, O_RDONLY|O_BINARY
+#ifdef O_NOFOLLOW
+		|O_NOFOLLOW
+#endif
+#ifdef O_NONBLOCK
+		|O_NONBLOCK
+#endif
+	);
 	if (UNEXPECTED(f < 0)) {
 		return NULL;
 	}
-	if (UNEXPECTED(fstat(f, &st) != 0)) {
+	if (UNEXPECTED(fstat(f, &st) != 0) || !S_ISREG(st.st_mode)) {
 		close(f);
 		return NULL;
 	}
+#ifndef PHP_WIN32
+	if (UNEXPECTED((st.st_uid != 0 && st.st_uid != geteuid())
+	 || st.st_nlink != 1 || (st.st_mode & (S_IWGRP|S_IWOTH)))) {
+		close(f);
+		return NULL;
+	}
+#endif
 	buf = in = emalloc(st.st_size);
 	if (UNEXPECTED(read(f, in, st.st_size) != st.st_size)) {
 		close(f);
@@ -1701,7 +1715,8 @@ static sdlPtr get_sdl_from_cache(const char *fn, const char *uri, size_t uri_len
 	}
 	close(f);
 
-	if (UNEXPECTED(strncmp(in,"wsdl",4) != 0 || in[4] != WSDL_CACHE_VERSION || in[5] != '\0')) {
+	if (UNEXPECTED(st.st_size < (off_t)(6 + sizeof(time_t) + 4 + uri_len)
+	 || strncmp(in,"wsdl",4) != 0 || in[4] != WSDL_CACHE_VERSION || in[5] != '\0')) {
 		unlink(fn);
 		efree(buf);
 		return NULL;
