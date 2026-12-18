@@ -2257,6 +2257,13 @@ xmlNsPtr dom_get_ns_unchecked(xmlNodePtr nodep, char *uri, char *prefix)
 {
 	xmlNsPtr nsptr = xmlNewNs(nodep, BAD_CAST uri, BAD_CAST prefix);
 	if (UNEXPECTED(nsptr == NULL)) {
+		if (nodep == NULL) {
+			nsptr = xmlNewNs(NULL, BAD_CAST uri, NULL);
+			if (nsptr != NULL && prefix != NULL) {
+				nsptr->prefix = xmlStrdup(BAD_CAST prefix);
+			}
+			return nsptr;
+		}
 		/* Either memory allocation failure, or it's because of a prefix conflict.
 		 * We'll assume a conflict and try again. If it was a memory allocation failure we'll just fail again, whatever.
 		 * This isn't needed for every caller (such as createElementNS & DOMElement::__construct), but isn't harmful and simplifies the mental model "when do I use which function?".
