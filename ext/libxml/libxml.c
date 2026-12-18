@@ -168,14 +168,18 @@ static void php_libxml_unregister_node(xmlNodePtr nodep)
 
 	if (nodeptr != NULL) {
 		php_libxml_node_object *wrapper = nodeptr->_private;
-		if (wrapper) {
+		if (nodep->type != XML_DOCUMENT_NODE && nodep->type != XML_HTML_DOCUMENT_NODE) {
+			nodep->_private = NULL;
+			nodeptr->node = NULL;
+			if (wrapper) {
+				nodeptr->_private = NULL;
+				wrapper->node = NULL;
+				php_libxml_decrement_node_ptr_ref(nodeptr);
+				php_libxml_decrement_doc_ref(wrapper);
+			}
+		} else if (wrapper) {
 			php_libxml_decrement_node_ptr(wrapper);
 			php_libxml_decrement_doc_ref(wrapper);
-		} else {
-			if (nodep->type != XML_DOCUMENT_NODE) {
-				nodep->_private = NULL;
-			}
-			nodeptr->node = NULL;
 		}
 	}
 }
