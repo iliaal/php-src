@@ -295,7 +295,7 @@ static FbTokenType php_firebird_get_token(const char** begin, const char* end)
 	return ret;
 }
 
-static int php_firebird_preprocess(const zend_string* sql, char* sql_out, size_t* sql_out_len, HashTable* named_params)
+static int php_firebird_preprocess(const zend_string* sql, char* sql_out, size_t* sql_out_len, HashTable* named_params, const char** error_message)
 {
 	bool passAsIs = 1, execBlock = 0;
 	zend_long pindex = -1;
@@ -402,6 +402,10 @@ static int php_firebird_preprocess(const zend_string* sql, char* sql_out, size_t
 
 				if (named_params) {
 					zval tmp;
+					if (zend_hash_str_exists(named_params, pname, l)) {
+						*error_message = "PDO refuses to handle repeating the same :named parameter for multiple positions with this driver, as it might be unsafe to do so.  Consider using a separate name for each parameter instead";
+						return 0;
+					}
 					ZVAL_LONG(&tmp, pindex);
 					zend_hash_str_update(named_params, pname, l, &tmp);
 				}
@@ -638,6 +642,7 @@ static bool firebird_handle_preparer(pdo_dbh_t *dbh, zend_string *sql, /* {{{ */
 	pdo_firebird_db_handle *H = (pdo_firebird_db_handle *)dbh->driver_data;
 	pdo_firebird_stmt *S = NULL;
 	HashTable *np;
+	bool error_reported = false;
 
 	do {
 		isc_stmt_handle s = PDO_FIREBIRD_HANDLE_INITIALIZER;
@@ -653,6 +658,7 @@ static bool firebird_handle_preparer(pdo_dbh_t *dbh, zend_string *sql, /* {{{ */
 
 		/* allocate and prepare statement */
 		if (!php_firebird_alloc_prepare_stmt(dbh, sql, &num_sqlda, &s, np)) {
+			error_reported = true;
 			break;
 		}
 
@@ -713,7 +719,9 @@ static bool firebird_handle_preparer(pdo_dbh_t *dbh, zend_string *sql, /* {{{ */
 
 	} while (0);
 
-	php_firebird_error(dbh);
+	if (!error_reported) {
+		php_firebird_error(dbh);
+	}
 
 	zend_hash_destroy(np);
 	FREE_HASHTABLE(np);
@@ -722,6 +730,7 @@ static bool firebird_handle_preparer(pdo_dbh_t *dbh, zend_string *sql, /* {{{ */
 		if (S->in_sqlda) {
 			efree(S->in_sqlda);
 		}
+		isc_dsql_free_statement(H->isc_status, &S->stmt, DSQL_drop);
 		efree(S);
 	}
 
@@ -1031,8 +1040,14 @@ static int php_firebird_alloc_prepare_stmt(pdo_dbh_t *dbh, const zend_string *sq
 	   we need to replace :foo by ?, and store the name we just replaced */
 	new_sql = emalloc(ZSTR_LEN(sql)+1);
 	new_sql[0] = '\0';
-	if (!php_firebird_preprocess(sql, new_sql, &new_sql_len, named_params)) {
-		php_firebird_error_with_info(dbh, "07000", strlen("07000"), NULL, 0);
+	const char *error_message = NULL;
+	if (!php_firebird_preprocess(sql, new_sql, &new_sql_len, named_params, &error_message)) {
+		if (error_message) {
+			php_firebird_error_with_info(dbh, "IM001", strlen("IM001"), error_message, strlen(error_message));
+		} else {
+			php_firebird_error_with_info(dbh, "07000", strlen("07000"), NULL, 0);
+		}
+		isc_dsql_free_statement(H->isc_status, s, DSQL_drop);
 		efree(new_sql);
 		return 0;
 	}
@@ -1040,6 +1055,7 @@ static int php_firebird_alloc_prepare_stmt(pdo_dbh_t *dbh, const zend_string *sq
 	/* prepare the statement */
 	if (isc_dsql_prepare(H->isc_status, &H->tr, s, new_sql_len, new_sql, H->sql_dialect, out_sqlda)) {
 		php_firebird_error(dbh);
+		isc_dsql_free_statement(H->isc_status, s, DSQL_drop);
 		efree(new_sql);
 		return 0;
 	}
