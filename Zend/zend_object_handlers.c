@@ -357,6 +357,26 @@ static ZEND_COLD zend_never_inline void zend_readonly_property_unset_error(
 		ce->name, member);
 }
 
+static ZEND_COLD zend_never_inline bool zend_static_property_notice(
+		zend_object *obj, const zend_class_entry *ce, const zend_string *member) {
+	if (obj) {
+		GC_ADDREF(obj);
+	}
+	zend_error(E_NOTICE, "Accessing static property %pS::$%pS as non static", ce->name, member);
+	if (obj && UNEXPECTED(GC_REFCOUNT(obj) == 1)) {
+		OBJ_RELEASE(obj);
+		if (!EG(exception)) {
+			zend_throw_error(NULL, "Object was released while accessing property %pS::$%pS",
+				ce->name, member);
+		}
+		return false;
+	}
+	if (obj) {
+		OBJ_RELEASE(obj);
+	}
+	return EG(exception) == NULL;
+}
+
 static zend_always_inline const zend_class_entry *get_fake_or_executed_scope(void)
 {
 	if (UNEXPECTED(EG(fake_scope))) {
@@ -366,7 +386,7 @@ static zend_always_inline const zend_class_entry *get_fake_or_executed_scope(voi
 	}
 }
 
-static zend_always_inline uintptr_t zend_get_property_offset(zend_class_entry *ce, zend_string *member, int silent, void **cache_slot, const zend_property_info **info_ptr) /* {{{ */
+static zend_always_inline uintptr_t zend_get_property_offset(zend_class_entry *ce, zend_object *zobj, zend_string *member, int silent, void **cache_slot, const zend_property_info **info_ptr)
 {
 	zend_property_info *property_info;
 	uint32_t flags;
@@ -436,8 +456,13 @@ wrong:
 
 found:
 	if (UNEXPECTED(flags & ZEND_ACC_STATIC)) {
-		if (!silent) {
-			zend_error(E_NOTICE, "Accessing static property %pS::$%pS as non static", ce->name, member);
+		if (!silent && UNEXPECTED(!zend_static_property_notice(zobj, ce, member))) {
+			return ZEND_WRONG_PROPERTY_OFFSET;
+		}
+		if (cache_slot) {
+			CACHE_PTR_EX(cache_slot, NULL);
+			CACHE_PTR_EX(cache_slot + 1, NULL);
+			CACHE_PTR_EX(cache_slot + 2, NULL);
 		}
 		return ZEND_DYNAMIC_PROPERTY_OFFSET;
 	}
@@ -470,7 +495,7 @@ static ZEND_COLD void zend_wrong_offset(zend_class_entry *ce, zend_string *membe
 	const zend_property_info *dummy;
 
 	/* Trigger the correct error */
-	zend_get_property_offset(ce, member, 0, NULL, &dummy);
+	zend_get_property_offset(ce, NULL, member, 0, NULL, &dummy);
 }
 /* }}} */
 
@@ -767,7 +792,7 @@ ZEND_API zval *zend_std_read_property(zend_object *zobj, zend_string *name, int 
 #endif
 
 	/* make zend_get_property_info silent if we have getter - we may want to use it */
-	property_offset = zend_get_property_offset(zobj->ce, name, (type == BP_VAR_IS) || (zobj->ce->__get != NULL), cache_slot, &prop_info);
+	property_offset = zend_get_property_offset(zobj->ce, zobj, name, (type == BP_VAR_IS) || (zobj->ce->__get != NULL), cache_slot, &prop_info);
 
 	if (EXPECTED(IS_VALID_PROPERTY_OFFSET(property_offset))) {
 try_again:
@@ -1119,7 +1144,7 @@ ZEND_API zval *zend_std_write_property(zend_object *zobj, zend_string *name, zva
 	uint32_t *guard = NULL;
 	ZEND_ASSERT(!Z_ISREF_P(value));
 
-	property_offset = zend_get_property_offset(zobj->ce, name, (zobj->ce->__set != NULL), cache_slot, &prop_info);
+	property_offset = zend_get_property_offset(zobj->ce, zobj, name, (zobj->ce->__set != NULL), cache_slot, &prop_info);
 
 	if (EXPECTED(IS_VALID_PROPERTY_OFFSET(property_offset))) {
 try_again:
@@ -1482,7 +1507,7 @@ ZEND_API zval *zend_std_get_property_ptr_ptr(zend_object *zobj, zend_string *nam
 	fprintf(stderr, "Ptr object #%d property: %pS\n", zobj->handle, name);
 #endif
 
-	property_offset = zend_get_property_offset(zobj->ce, name, (zobj->ce->__get != NULL), cache_slot, &prop_info);
+	property_offset = zend_get_property_offset(zobj->ce, zobj, name, (zobj->ce->__get != NULL), cache_slot, &prop_info);
 
 	if (EXPECTED(IS_VALID_PROPERTY_OFFSET(property_offset))) {
 try_again:
@@ -1596,7 +1621,7 @@ try_again:
 			}
 			goto try_again;
 		}
-	} else if (zobj->ce->__get == NULL) {
+	} else if (UNEXPECTED(EG(exception)) || zobj->ce->__get == NULL) {
 		retval = &EG(error_zval);
 	}
 
@@ -1610,7 +1635,7 @@ ZEND_API void zend_std_unset_property(zend_object *zobj, zend_string *name, void
 	const zend_property_info *prop_info = NULL;
 	uint32_t *guard = NULL;
 
-	property_offset = zend_get_property_offset(zobj->ce, name, (zobj->ce->__unset != NULL), cache_slot, &prop_info);
+	property_offset = zend_get_property_offset(zobj->ce, zobj, name, (zobj->ce->__unset != NULL), cache_slot, &prop_info);
 
 	if (EXPECTED(IS_VALID_PROPERTY_OFFSET(property_offset))) {
 		zval *slot = OBJ_PROP(zobj, property_offset);
@@ -2406,7 +2431,7 @@ ZEND_API int zend_std_has_property(zend_object *zobj, zend_string *name, int has
 	uintptr_t property_offset;
 	const zend_property_info *prop_info = NULL;
 
-	property_offset = zend_get_property_offset(zobj->ce, name, 1, cache_slot, &prop_info);
+	property_offset = zend_get_property_offset(zobj->ce, zobj, name, 1, cache_slot, &prop_info);
 
 	if (EXPECTED(IS_VALID_PROPERTY_OFFSET(property_offset))) {
 try_again:
