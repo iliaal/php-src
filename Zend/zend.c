@@ -542,23 +542,26 @@ ZEND_API void zend_print_flat_zval_r(zval *expr)
 static void zend_print_zval_r_to_buf(smart_str *buf, zval *expr, int indent) /* {{{ */
 {
 	switch (Z_TYPE_P(expr)) {
-		case IS_ARRAY:
+		case IS_ARRAY: {
+			HashTable *ht = Z_ARRVAL_P(expr);
 			smart_str_appends(buf, "Array\n");
-			if (!(GC_FLAGS(Z_ARRVAL_P(expr)) & GC_IMMUTABLE)) {
-				if (GC_IS_RECURSIVE(Z_ARRVAL_P(expr))) {
-					smart_str_appends(buf, " *RECURSION*");
-					return;
-				}
-				GC_PROTECT_RECURSION(Z_ARRVAL_P(expr));
+			GC_TRY_ADDREF(ht);
+			if (!(GC_FLAGS(ht) & GC_IMMUTABLE) && GC_IS_RECURSIVE(ht)) {
+				smart_str_appends(buf, " *RECURSION*");
+			} else {
+				GC_TRY_PROTECT_RECURSION(ht);
+				print_hash(buf, ht, indent, false);
+				GC_TRY_UNPROTECT_RECURSION(ht);
 			}
-			print_hash(buf, Z_ARRVAL_P(expr), indent, false);
-			GC_TRY_UNPROTECT_RECURSION(Z_ARRVAL_P(expr));
+			GC_TRY_DTOR_NO_REF(ht);
 			break;
+		}
 		case IS_OBJECT:
 			{
 				HashTable *properties;
 
 				zend_object *zobj = Z_OBJ_P(expr);
+				GC_ADDREF(zobj);
 				uint32_t *guard = zend_get_recursion_guard(zobj);
 				zend_string *class_name = Z_OBJ_HANDLER_P(expr, get_class_name)(zobj);
 				/* cut off on NULL byte ... class@anonymous */
@@ -578,19 +581,16 @@ static void zend_print_zval_r_to_buf(smart_str *buf, zval *expr, int indent) /* 
 
 				if (ZEND_GUARD_OR_GC_IS_RECURSIVE(guard, DEBUG, zobj)) {
 					smart_str_appends(buf, " *RECURSION*");
+					OBJ_RELEASE(zobj);
 					return;
 				}
 
-				if ((properties = zend_get_properties_for(expr, ZEND_PROP_PURPOSE_DEBUG)) == NULL) {
-					print_hash(buf, (HashTable*) &zend_empty_array, indent, true);
-					break;
-				}
-
 				ZEND_GUARD_OR_GC_PROTECT_RECURSION(guard, DEBUG, zobj);
-				print_hash(buf, properties, indent, true);
-				ZEND_GUARD_OR_GC_UNPROTECT_RECURSION(guard, DEBUG, zobj);
-
+				properties = zend_get_properties_for(expr, ZEND_PROP_PURPOSE_DEBUG);
+				print_hash(buf, properties ? properties : (HashTable *) &zend_empty_array, indent, true);
 				zend_release_properties(properties);
+				ZEND_GUARD_OR_GC_UNPROTECT_RECURSION(guard, DEBUG, zobj);
+				OBJ_RELEASE(zobj);
 				break;
 			}
 		case IS_LONG:
