@@ -452,7 +452,7 @@ static void LSCRIU_CloudLinux_Checkpoint(void)
         lscriu_err("LSCRIU: CloudLinux dump of PID: %d, error: %s\n",
                    s_pid, strerror(errno));
     }
-    if (iRet == 0) {
+    else if (iRet == 0) {
         // Dumped.  To continue the child must send us the handles back
         lscriu_err("LSCRIU: Successful CloudLinux dump of PID: %d\n", s_pid);
     }

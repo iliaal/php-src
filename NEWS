@@ -156,6 +156,8 @@ PHP                                                                        NEWS
 - SAPI:
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
+  . Fixed a failed CloudLinux CRIU dump in LiteSpeed being treated as a
+    restore, which reset the live server state. (Ilia Alshanetsky)
 
 - Session:
   . Fixed upload progress cleanup creating a session and sending a session
