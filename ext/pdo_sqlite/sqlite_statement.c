@@ -70,6 +70,9 @@ static int pdo_sqlite_stmt_execute(pdo_stmt_t *stmt)
 		zend_throw_error(NULL, "Cannot execute a PDOStatement while it is executing");
 		return 0;
 	}
+	if (!pdo_sqlite_check_authorizer(S->H)) {
+		return 0;
+	}
 
 	if (stmt->executed && !S->done) {
 		sqlite3_reset(S->stmt);
@@ -136,6 +139,9 @@ static int pdo_sqlite_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_d
 		case PDO_PARAM_EVT_EXEC_PRE:
 			if (S->stepping) {
 				zend_throw_error(NULL, "Cannot execute a PDOStatement while it is executing");
+				return 0;
+			}
+			if (!pdo_sqlite_check_authorizer(S->H)) {
 				return 0;
 			}
 
@@ -257,6 +263,9 @@ static int pdo_sqlite_stmt_fetch(pdo_stmt_t *stmt,
 	}
 	if (S->stepping) {
 		zend_throw_error(NULL, "Cannot fetch from a PDOStatement while it is executing");
+		return 0;
+	}
+	if (!pdo_sqlite_check_authorizer(S->H)) {
 		return 0;
 	}
 	if (S->pre_fetched) {
@@ -425,6 +434,9 @@ static int pdo_sqlite_stmt_cursor_closer(pdo_stmt_t *stmt)
 		zend_throw_error(NULL, "Cannot close the cursor of a PDOStatement while it is executing");
 		return 0;
 	}
+	if (!pdo_sqlite_check_authorizer(S->H)) {
+		return 0;
+	}
 
 	sqlite3_reset(S->stmt);
 	return 1;
@@ -476,6 +488,11 @@ static int pdo_sqlite_stmt_get_attribute(pdo_stmt_t *stmt, zend_long attr, zval 
 
 static int pdo_sqlite_stmt_set_attribute(pdo_stmt_t *stmt, zend_long attr, zval *zval)
 {
+	pdo_sqlite_stmt *S = (pdo_sqlite_stmt*)stmt->driver_data;
+
+	if (!pdo_sqlite_check_authorizer(S->H)) {
+		return 0;
+	}
 	switch (attr) {
 		case PDO_SQLITE_ATTR_EXPLAIN_STATEMENT:
 #if SQLITE_VERSION_NUMBER >= 3043000
@@ -491,7 +508,6 @@ static int pdo_sqlite_stmt_set_attribute(pdo_stmt_t *stmt, zend_long attr, zval 
 					return 0;
 				}
 
-				pdo_sqlite_stmt *S = (pdo_sqlite_stmt*)stmt->driver_data;
 				if (sqlite3_stmt_explain(S->stmt, (int)Z_LVAL_P(zval)) != SQLITE_OK) {
 					return 0;
 				}

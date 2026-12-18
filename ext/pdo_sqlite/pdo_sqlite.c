@@ -88,6 +88,9 @@ PHP_METHOD(Pdo_Sqlite, loadExtension)
 	PDO_CONSTRUCT_CHECK;
 
 	db_handle = (pdo_sqlite_db_handle *)dbh->driver_data;
+	if (!pdo_sqlite_check_authorizer(db_handle)) {
+		RETURN_THROWS();
+	}
 
 #ifdef ZTS
 	if ((strncmp(sapi_module.name, "cgi", 3) != 0) &&
@@ -301,6 +304,9 @@ PHP_METHOD(Pdo_Sqlite, openBlob)
 	if (zend_parse_parameters(ZEND_NUM_ARGS(), "ppl|pl", &table, &table_len, &column, &column_len, &rowid, &dbname, &dbname_len, &flags) == FAILURE) {
 		RETURN_THROWS();
 	}
+	if (!pdo_sqlite_check_authorizer(db_handle)) {
+		RETURN_THROWS();
+	}
 
 	sqlite3 *sqlite_handle;
 	sqlite_handle = db_handle->db;
@@ -342,6 +348,9 @@ PHP_METHOD(Pdo_Sqlite, setAuthorizer)
 	pdo_dbh_t *dbh = Z_PDO_DBH_P(ZEND_THIS);
 	PDO_CONSTRUCT_CHECK_WITH_CLEANUP(free_fcc);
 	pdo_sqlite_db_handle *db_handle = (pdo_sqlite_db_handle *) dbh->driver_data;
+	if (!pdo_sqlite_check_authorizer(db_handle)) {
+		goto free_fcc;
+	}
 
 	/* Clear previously set callback */
 	if (ZEND_FCC_INITIALIZED(db_handle->authorizer_fcc)) {
