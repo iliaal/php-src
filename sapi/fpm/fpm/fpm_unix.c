@@ -497,7 +497,7 @@ int fpm_unix_init_child(struct fpm_worker_pool_s *wp) /* {{{ */
 		}
 	}
 
-	if (wp->config->rlimit_core) {
+	if (wp->config->rlimit_core != -2) {
 		struct rlimit r;
 
 		r.rlim_max = r.rlim_cur = wp->config->rlimit_core == -1 ? (rlim_t) RLIM_INFINITY : (rlim_t) wp->config->rlimit_core;
@@ -641,7 +641,7 @@ int fpm_unix_init_main(void)
 		}
 	}
 
-	if (fpm_global_config.rlimit_core) {
+	if (fpm_global_config.rlimit_core != -2) {
 		struct rlimit r;
 
 		r.rlim_max = r.rlim_cur = fpm_global_config.rlimit_core == -1 ? (rlim_t) RLIM_INFINITY : (rlim_t) fpm_global_config.rlimit_core;
