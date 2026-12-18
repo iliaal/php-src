@@ -538,11 +538,6 @@ static zend_object *zend_lazy_object_init_proxy(zend_object *obj)
 		goto fail;
 	}
 
-	zend_fcc_dtor(&info->u.initializer);
-	info->u.instance = Z_OBJ(retval);
-	info->flags |= ZEND_LAZY_OBJECT_INITIALIZED;
-	OBJ_EXTRA_FLAGS(obj) |= IS_OBJ_LAZY_PROXY;
-
 	/* unset() properties of the proxy. This ensures that all accesses are be
 	 * delegated to the backing instance from now on. */
 	zend_object_dtor_dynamic_properties(obj);
@@ -572,6 +567,11 @@ static zend_object *zend_lazy_object_init_proxy(zend_object *obj)
 	if (properties_snapshot) {
 		zend_release_properties(properties_snapshot);
 	}
+
+	zend_fcc_dtor(&info->u.initializer);
+	info->u.instance = Z_OBJ(retval);
+	info->flags |= ZEND_LAZY_OBJECT_INITIALIZED;
+	OBJ_EXTRA_FLAGS(obj) |= IS_OBJ_LAZY_PROXY;
 
 	instance = Z_OBJ(retval);
 
@@ -748,13 +748,14 @@ ZEND_API HashTable *zend_lazy_object_get_properties(zend_object *object)
 zend_object *zend_lazy_object_clone(zend_object *old_obj)
 {
 	ZEND_ASSERT(zend_object_is_lazy(old_obj));
+	zend_class_entry *ce = old_obj->ce;
 
 	if (UNEXPECTED(!zend_lazy_object_initialized(old_obj) && !zend_lazy_object_init(old_obj))) {
 		ZEND_ASSERT(EG(exception));
 		/* Clone handler must always return an object. It is discarded later due
 		 * to the exception. */
 		zval zv;
-		object_init_ex(&zv, old_obj->ce);
+		object_init_ex(&zv, ce);
 		GC_ADD_FLAGS(Z_OBJ(zv), IS_OBJ_DESTRUCTOR_CALLED);
 		return Z_OBJ(zv);
 	}
@@ -764,7 +765,6 @@ zend_object *zend_lazy_object_clone(zend_object *old_obj)
 	}
 
 	const zend_lazy_object_info *info = zend_lazy_object_get_info(old_obj);
-	zend_class_entry *ce = old_obj->ce;
 	zend_object *new_proxy = zend_objects_new(ce);
 
 	/* Iterate in reverse to avoid overriding Z_PROP_FLAG_P() of child props with added hooks (GH-17870). */
@@ -782,9 +782,10 @@ zend_object *zend_lazy_object_clone(zend_object *old_obj)
 
 	zend_lazy_object_info *new_info = emalloc(sizeof(*info));
 	*new_info = *info;
+	uint32_t extra_flags = OBJ_EXTRA_FLAGS(old_obj);
 	new_info->u.instance = zend_objects_clone_obj(info->u.instance);
 
-	OBJ_EXTRA_FLAGS(new_proxy) = OBJ_EXTRA_FLAGS(old_obj);
+	OBJ_EXTRA_FLAGS(new_proxy) = extra_flags;
 	zend_lazy_object_set_info(new_proxy, new_info);
 
 	return new_proxy;
