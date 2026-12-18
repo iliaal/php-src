@@ -413,10 +413,17 @@ static inline int add_post_vars(zval *arr, post_var_data_t *vars, bool eof)
 	vars->end = ZSTR_VAL(vars->str.s) + ZSTR_LEN(vars->str.s);
 	while (add_post_var(arr, vars, eof)) {
 		if (++vars->cnt > max_vars) {
-			php_error_docref(NULL, E_WARNING,
-					"Input variables exceeded %" PRIu64 ". "
-					"To increase the limit change max_input_vars in php.ini.",
-					max_vars);
+			if (SG(request_parse_body_context).throw_exceptions) {
+				zend_throw_exception_ex(zend_ce_request_parse_body_exception, 0,
+						"Input variables exceeded %" PRIu64 ". "
+						"To increase the limit change max_input_vars in php.ini.",
+						max_vars);
+			} else {
+				php_error_docref(NULL, E_WARNING,
+						"Input variables exceeded %" PRIu64 ". "
+						"To increase the limit change max_input_vars in php.ini.",
+						max_vars);
+			}
 			return FAILURE;
 		}
 		if (ZEND_HAS_OOM()) {

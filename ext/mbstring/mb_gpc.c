@@ -17,6 +17,7 @@
 
 /* {{{ includes */
 #include "php.h"
+#include "zend_exceptions.h"
 #include "php_variables.h"
 #include "libmbfl/mbfl/mbfilter_pass.h"
 #include "mbstring.h"
@@ -222,7 +223,11 @@ const mbfl_encoding *_php_mb_encoding_handler_ex(const php_mb_encoding_handler_i
 
 	zend_long max_input_vars = REQUEST_PARSE_BODY_OPTION_GET(max_input_vars, PG(max_input_vars));
 	if (ZEND_SIZE_T_GT_ZEND_LONG(n, max_input_vars * 2)) {
-		php_error_docref(NULL, E_WARNING, "Input variables exceeded " ZEND_LONG_FMT ". To increase the limit change max_input_vars in php.ini.", max_input_vars);
+		if (SG(request_parse_body_context).throw_exceptions) {
+			zend_throw_exception_ex(zend_ce_request_parse_body_exception, 0, "Input variables exceeded " ZEND_LONG_FMT ". To increase the limit change max_input_vars in php.ini.", max_input_vars);
+		} else {
+			php_error_docref(NULL, E_WARNING, "Input variables exceeded " ZEND_LONG_FMT ". To increase the limit change max_input_vars in php.ini.", max_input_vars);
+		}
 		goto out;
 	}
 

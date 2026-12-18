@@ -21,6 +21,7 @@
 #include <locale.h>
 
 #include "php.h"
+#include "zend_exceptions.h"
 #include "SAPI.h"
 #include "php_variables.h"
 #include "php_ini.h"
@@ -260,6 +261,10 @@ SAPI_API SAPI_POST_READER_FUNC(sapi_read_standard_form_data)
 	zend_long post_max_size = REQUEST_PARSE_BODY_OPTION_GET(post_max_size, SG(post_max_size));
 
 	if (post_max_size > 0 && SG(request_info).content_length > post_max_size) {
+		if (SG(request_parse_body_context).throw_exceptions) {
+			zend_throw_exception_ex(zend_ce_request_parse_body_exception, 0, "POST Content-Length of " ZEND_LONG_FMT " bytes exceeds the limit of " ZEND_LONG_FMT " bytes", SG(request_info).content_length, post_max_size);
+			return;
+		}
 		php_error_docref(NULL, E_WARNING, "POST Content-Length of " ZEND_LONG_FMT " bytes exceeds the limit of " ZEND_LONG_FMT " bytes",
 					SG(request_info).content_length, post_max_size);
 		return;
@@ -286,7 +291,11 @@ SAPI_API SAPI_POST_READER_FUNC(sapi_read_standard_form_data)
 			}
 
 			if (post_max_size > 0 && SG(read_post_bytes) > post_max_size) {
-				php_error_docref(NULL, E_WARNING, "Actual POST length does not match Content-Length, and exceeds " ZEND_LONG_FMT " bytes", post_max_size);
+				if (SG(request_parse_body_context).throw_exceptions) {
+					zend_throw_exception_ex(zend_ce_request_parse_body_exception, 0, "Actual POST length does not match Content-Length, and exceeds " ZEND_LONG_FMT " bytes", post_max_size);
+				} else {
+					php_error_docref(NULL, E_WARNING, "Actual POST length does not match Content-Length, and exceeds " ZEND_LONG_FMT " bytes", post_max_size);
+				}
 				break;
 			}
 

@@ -368,6 +368,13 @@ PHP_FUNCTION(request_parse_body)
 	}
 
 	sapi_read_post_data();
+	if (EG(exception)) {
+		if (SG(request_info).content_type_dup) {
+			efree(SG(request_info).content_type_dup);
+			SG(request_info).content_type_dup = NULL;
+		}
+		goto exit;
+	}
 	if (!SG(request_info).post_entry) {
 		zend_throw_error(zend_ce_request_parse_body_exception, "Content-Type \"%s\" is not supported", SG(request_info).content_type);
 		goto exit;
@@ -387,6 +394,11 @@ PHP_FUNCTION(request_parse_body)
 	ZVAL_COPY_VALUE(global_post, &old_post);
 	ZVAL_COPY_VALUE(global_files, &old_files);
 
+	if (EG(exception)) {
+		zval_ptr_dtor(&post);
+		zval_ptr_dtor(&files);
+		goto exit;
+	}
 	RETVAL_ARR(zend_new_pair(&post, &files));
 
 exit:
