@@ -28,9 +28,9 @@
 
 #define FCGI_HASH_FUNC(var, var_len) \
 	(UNEXPECTED(var_len < 4) ? (unsigned int)var_len : \
-		(((unsigned int)var[3]) << 2) + \
-		(((unsigned int)var[var_len-2]) << 4) + \
-		(((unsigned int)var[var_len-1]) << 2) + \
+		(((unsigned int)(unsigned char)var[3]) << 2) + \
+		(((unsigned int)(unsigned char)var[var_len-2]) << 4) + \
+		(((unsigned int)(unsigned char)var[var_len-1]) << 2) + \
 		var_len)
 
 #define FCGI_GETENV(request, name) \
