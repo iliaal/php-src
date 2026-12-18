@@ -199,6 +199,8 @@ PHP                                                                        NEWS
     byte). (dev-null-undefined)
 
 - PDO_SQLite:
+  . Fixed a crash when a Pdo\Sqlite authorizer callback returned an invalid
+    value during shutdown rollback. (Ilia Alshanetsky)
   . Fixed bug GH-24990 (Statement unusable after a failed execute()). (lazerg)
 
 - PGSQL:
