@@ -491,7 +491,7 @@ cleanup:
 void gdImageAvifCtx(gdImagePtr im, gdIOCtx *outfile, int quality, int speed)
 {
 	avifResult result;
-	avifRGBImage rgb;
+	avifRGBImage rgb = {0};
 	avifRWData avifOutput = AVIF_DATA_EMPTY;
 	avifBool lossless = quality == 100;
 	avifEncoder *encoder = NULL;
@@ -601,7 +601,9 @@ void gdImageAvifCtx(gdImagePtr im, gdIOCtx *outfile, int quality, int speed)
 
 	// Write the AVIF image bytes to the GD ctx.
 
-	gdPutBuf(avifOutput.data, avifOutput.size, outfile);
+	if (gdPutBuf(avifOutput.data, avifOutput.size, outfile) != (int) avifOutput.size) {
+		gd_error("avif error - Failed to write encoded image");
+	}
 
 cleanup:
 	if (rgb.pixels)
@@ -643,6 +645,10 @@ void * gdImageAvifPtrEx(gdImagePtr im, int *size, int quality, int speed)
 
 	gdImageAvifCtx(im, out, quality, speed);
 	rv = gdDPExtractData(out, size);
+	if (rv && *size == 0) {
+		gdFree(rv);
+		rv = NULL;
+	}
 
 	out->gd_free(out);
 	return rv;
