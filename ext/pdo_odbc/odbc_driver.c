@@ -354,21 +354,19 @@ static bool odbc_handle_set_attr(pdo_dbh_t *dbh, zend_long attr, zval *val)
 				pdo_raise_impl_error(dbh, NULL, "HY000", "Cannot change autocommit mode while a transaction is already open");
 				return false;
 			}
-			if (dbh->auto_commit ^ bval) {
-				dbh->auto_commit = bval;
-				RETCODE rc = SQLSetConnectAttr(
-					H->dbc,
-					SQL_ATTR_AUTOCOMMIT,
-					dbh->auto_commit ? (SQLPOINTER) SQL_AUTOCOMMIT_ON : (SQLPOINTER) SQL_AUTOCOMMIT_OFF,
-					SQL_IS_INTEGER
+			RETCODE rc = SQLSetConnectAttr(
+				H->dbc,
+				SQL_ATTR_AUTOCOMMIT,
+				bval ? (SQLPOINTER) SQL_AUTOCOMMIT_ON : (SQLPOINTER) SQL_AUTOCOMMIT_OFF,
+				SQL_IS_INTEGER
+			);
+			if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
+				pdo_odbc_drv_error(
+					bval ? "SQLSetConnectAttr AUTOCOMMIT = ON" : "SQLSetConnectAttr AUTOCOMMIT = OFF"
 				);
-				if (rc != SQL_SUCCESS) {
-					pdo_odbc_drv_error(
-						dbh->auto_commit ? "SQLSetConnectAttr AUTOCOMMIT = ON" : "SQLSetConnectAttr AUTOCOMMIT = OFF"
-					);
-					return false;
-				}
+				return false;
 			}
+			dbh->auto_commit = bval;
 			return true;
 		default:
 			strcpy(H->einfo.last_err_msg, "Unknown Attribute");
@@ -427,6 +425,9 @@ static zend_result odbc_handle_check_liveness(pdo_dbh_t *dbh)
 	SQLUINTEGER dead = SQL_CD_FALSE;
 	pdo_odbc_db_handle *H = (pdo_odbc_db_handle *)dbh->driver_data;
 
+	if (!H->dbc) {
+		return FAILURE;
+	}
 	ret = SQLGetConnectAttr(H->dbc, SQL_ATTR_CONNECTION_DEAD, &dead, 0, NULL);
 	if (ret == SQL_SUCCESS && dead == SQL_CD_TRUE) {
 		/* Bail early here, since we know it's gone */
@@ -447,6 +448,24 @@ static zend_result odbc_handle_check_liveness(pdo_dbh_t *dbh)
 	return SUCCESS;
 }
 
+static void odbc_handle_persistent_shutdown(pdo_dbh_t *dbh)
+{
+	pdo_odbc_db_handle *H = (pdo_odbc_db_handle *)dbh->driver_data;
+
+	if (H->dbc) {
+		RETCODE rc = SQLEndTran(SQL_HANDLE_DBC, H->dbc, SQL_ROLLBACK);
+		if (rc == SQL_SUCCESS || rc == SQL_SUCCESS_WITH_INFO) {
+			rc = SQLSetConnectAttr(H->dbc, SQL_ATTR_AUTOCOMMIT, (SQLPOINTER)SQL_AUTOCOMMIT_ON, SQL_IS_INTEGER);
+		}
+		if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
+			SQLDisconnect(H->dbc);
+			SQLFreeHandle(SQL_HANDLE_DBC, H->dbc);
+			H->dbc = NULL;
+		}
+	}
+	dbh->auto_commit = 1;
+}
+
 static const struct pdo_dbh_methods odbc_methods = {
 	odbc_handle_closer,
 	odbc_handle_preparer,
@@ -461,7 +480,7 @@ static const struct pdo_dbh_methods odbc_methods = {
 	odbc_handle_get_attr,	/* get attr */
 	odbc_handle_check_liveness, /* check_liveness */
 	NULL, /* get_driver_methods */
-	NULL, /* request_shutdown */
+	odbc_handle_persistent_shutdown,
 	NULL, /* in transaction, use PDO's internal tracking mechanism */
 	NULL, /* get_gc */
 	NULL /* scanner */
