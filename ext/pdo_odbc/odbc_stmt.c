@@ -198,6 +198,19 @@ static bool odbc_bind_param(pdo_stmt_t *stmt, struct pdo_bound_param_data *param
 	return false;
 }
 
+static void odbc_stmt_set_error(pdo_stmt_t *stmt, const char *message)
+{
+	pdo_odbc_stmt *S = (pdo_odbc_stmt*)stmt->driver_data;
+
+	memcpy(stmt->error_code, "HY000", sizeof(stmt->error_code));
+	memcpy(S->einfo.last_state, "HY000", sizeof(S->einfo.last_state));
+	snprintf(S->einfo.last_err_msg, sizeof(S->einfo.last_err_msg), "%s", message);
+	S->einfo.last_error = 0;
+	S->einfo.file = __FILE__;
+	S->einfo.what = "PDOStatement::execute";
+	S->einfo.line = __LINE__;
+}
+
 static bool odbc_buffer_lob(pdo_stmt_t *stmt, pdo_odbc_param *P, php_stream *stm, zval *parameter)
 {
 	zval pinned;
@@ -213,7 +226,7 @@ static bool odbc_buffer_lob(pdo_stmt_t *stmt, pdo_odbc_param *P, php_stream *stm
 	if (len < 0 || (len == 0 && !php_stream_eof(stm)) || EG(exception)) {
 		smart_str_free(&data);
 		if (!EG(exception)) {
-			pdo_raise_impl_error(stmt->dbh, stmt, "HY000", "Failed to read LOB stream");
+			odbc_stmt_set_error(stmt, "Failed to read LOB stream");
 		}
 		return false;
 	}
@@ -221,6 +234,7 @@ static bool odbc_buffer_lob(pdo_stmt_t *stmt, pdo_odbc_param *P, php_stream *stm
 	P->len = SQL_LEN_DATA_AT_EXEC(ZSTR_LEN(P->lob));
 	return true;
 }
+
 
 static int odbc_stmt_execute(pdo_stmt_t *stmt)
 {
@@ -340,7 +354,7 @@ static int odbc_stmt_execute(pdo_stmt_t *stmt)
 					if (len < 0 || EG(exception)) {
 						SQLCancel(S->stmt);
 						if (!EG(exception)) {
-							pdo_raise_impl_error(stmt->dbh, stmt, "HY000", "Failed to read LOB stream");
+							odbc_stmt_set_error(stmt, "Failed to read LOB stream");
 						}
 						efree(buf);
 						return 0;
@@ -363,7 +377,7 @@ static int odbc_stmt_execute(pdo_stmt_t *stmt)
 				}
 				if (declared >= 0 && sent != declared && rc == SQL_NEED_DATA) {
 					SQLCancel(S->stmt);
-					pdo_raise_impl_error(stmt->dbh, stmt, "HY000", "LOB stream ended before its declared length");
+					odbc_stmt_set_error(stmt, "LOB stream ended before its declared length");
 					efree(buf);
 					return 0;
 				}
