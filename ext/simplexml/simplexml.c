@@ -376,7 +376,7 @@ static void change_node_zval(xmlNodePtr node, zend_string *value)
 static bool sxe_throw_if_document_read_only(const php_sxe_object *sxe)
 {
 	if (php_libxml_is_node_read_only(sxe->document, sxe->node ? sxe->node->node : NULL)) {
-		zend_throw_error(NULL, "Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress");
+		zend_throw_error(NULL, "Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress");
 		return true;
 	}
 	return false;

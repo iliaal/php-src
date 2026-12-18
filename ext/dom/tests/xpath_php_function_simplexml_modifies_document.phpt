@@ -41,10 +41,10 @@ echo $doc->saveXML($doc->documentElement), "\n";
 ?>
 --EXPECT--
 int(6)
-assign: Error: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
-unset: Error: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
-attribute: Error: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
-addChild: Error: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
-addAttribute: Error: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
+assign: Error: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress
+unset: Error: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress
+attribute: Error: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress
+addChild: Error: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress
+addAttribute: Error: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress
 <r a="1"><a>1<b/>2</a><a>3<b/>4</a></r>
 <r a="1"><a>1<b/>2</a><a>z</a></r>
