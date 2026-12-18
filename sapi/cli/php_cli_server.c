@@ -522,8 +522,9 @@ static void sapi_cli_server_flush(void *server_context) /* {{{ */
 	}
 
 	if (!SG(headers_sent)) {
-		sapi_send_headers();
-		SG(headers_sent) = true;
+		if (sapi_send_headers() == SUCCESS) {
+			SG(headers_sent) = true;
+		}
 	}
 } /* }}} */
 

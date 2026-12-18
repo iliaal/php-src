@@ -98,6 +98,10 @@ PHP_FUNCTION(virtual)
 	/* Flush everything. */
 	php_output_end_all();
 	php_header();
+	if (EG(exception) && !SG(headers_sent)) {
+		ap_destroy_sub_req(rr);
+		RETURN_THROWS();
+	}
 
 	/* Ensure that the ap_r* layer for the main request is flushed, to
 	 * work around http://issues.apache.org/bugzilla/show_bug.cgi?id=17629 */

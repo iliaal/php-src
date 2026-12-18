@@ -133,6 +133,7 @@ ZEND_BEGIN_MODULE_GLOBALS(output)
 	php_output_handler *active;
 	php_output_handler *running;
 	zend_string *output_start_filename;
+	zend_object *header_exception;
 	int output_start_lineno;
 	int flags;
 ZEND_END_MODULE_GLOBALS(output)
