@@ -197,6 +197,19 @@ static bool odbc_bind_param(pdo_stmt_t *stmt, struct pdo_bound_param_data *param
 	return false;
 }
 
+static void odbc_stmt_set_error(pdo_stmt_t *stmt, const char *message)
+{
+	pdo_odbc_stmt *S = (pdo_odbc_stmt*)stmt->driver_data;
+
+	memcpy(stmt->error_code, "HY000", sizeof(stmt->error_code));
+	memcpy(S->einfo.last_state, "HY000", sizeof(S->einfo.last_state));
+	snprintf(S->einfo.last_err_msg, sizeof(S->einfo.last_err_msg), "%s", message);
+	S->einfo.last_error = 0;
+	S->einfo.file = __FILE__;
+	S->einfo.what = "PDOStatement::execute";
+	S->einfo.line = __LINE__;
+}
+
 static int odbc_stmt_execute(pdo_stmt_t *stmt)
 {
 	RETCODE rc, rc1;
@@ -298,12 +311,21 @@ static int odbc_stmt_execute(pdo_stmt_t *stmt)
 
 			do {
 				len = php_stream_read(stm, buf, 8192);
+				if (len < 0 || (len == 0 && !php_stream_eof(stm)) || EG(exception)) {
+					SQLCancel(S->stmt);
+					if (!EG(exception)) {
+						odbc_stmt_set_error(stmt, "Failed to read LOB stream");
+					}
+					efree(buf);
+					return 0;
+				}
 				if (len == 0) {
 					break;
 				}
 				rc1 = SQLPutData(S->stmt, buf, len);
 				if (rc1 != SQL_SUCCESS && rc1 != SQL_SUCCESS_WITH_INFO) {
 					rc = rc1;
+					break;
 				}
 			} while (1);
 		}
