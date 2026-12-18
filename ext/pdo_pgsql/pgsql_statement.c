@@ -316,6 +316,9 @@ stmt_retry:
 
 	if (status != PGRES_COMMAND_OK && status != PGRES_TUPLES_OK) {
 		pdo_pgsql_error_stmt(stmt, status, pdo_pgsql_sqlstate(S->result));
+		if (in_trans && !stmt->dbh->methods->in_transaction(stmt->dbh)) {
+			pdo_pgsql_close_lob_streams(stmt->dbh);
+		}
 		return 0;
 	}
 
