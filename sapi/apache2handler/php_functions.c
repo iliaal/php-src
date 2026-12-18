@@ -63,7 +63,7 @@ static request_rec *php_apache_lookup_uri(char *filename)
 {
 	php_struct *ctx = SG(server_context);
 
-	if (!filename || !ctx || !ctx->r) {
+	if (!filename || !ctx || !ctx->r || php_apache_request_interrupted(ctx) || ctx->bailout) {
 		return NULL;
 	}
 

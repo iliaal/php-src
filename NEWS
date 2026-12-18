@@ -156,6 +156,9 @@ PHP                                                                        NEWS
 - SAPI:
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
+  . Fixed Apache scripts reading the request body and looking up URIs
+    after the request had already failed, leaving the body empty for the
+    ErrorDocument. (Ilia Alshanetsky)
 
 - Session:
   . Fixed upload progress cleanup creating a session and sending a session
