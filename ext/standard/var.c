@@ -1068,8 +1068,34 @@ static int php_var_serialize_get_sleep_props(
 }
 /* }}} */
 
+static void php_var_serialize_fix_count(smart_str *buf, size_t pos, uint32_t count, uint32_t actual)
+{
+	if (actual == count) {
+		return;
+	}
+	char old_buf[32], new_buf[32];
+	char *old_s = zend_print_ulong_to_buf(old_buf + sizeof(old_buf) - 1, count);
+	char *new_s = zend_print_ulong_to_buf(new_buf + sizeof(new_buf) - 1, actual);
+	size_t old_len = old_buf + sizeof(old_buf) - 1 - old_s;
+	size_t new_len = new_buf + sizeof(new_buf) - 1 - new_s;
+	size_t tail = ZSTR_LEN(buf->s) - pos - old_len;
+
+	if (new_len > old_len) {
+		smart_str_extend(buf, new_len - old_len);
+	}
+	if (new_len != old_len) {
+		memmove(ZSTR_VAL(buf->s) + pos + new_len, ZSTR_VAL(buf->s) + pos + old_len, tail);
+	}
+	if (new_len < old_len) {
+		ZSTR_LEN(buf->s) -= old_len - new_len;
+	}
+	memcpy(ZSTR_VAL(buf->s) + pos, new_s, new_len);
+}
+
 static void php_var_serialize_nested_data(smart_str *buf, zval *struc, HashTable *ht, uint32_t count, bool incomplete_class, php_serialize_data_t var_hash, bool in_rcn_array) /* {{{ */
 {
+	size_t count_pos = smart_str_get_len(buf);
+	uint32_t actual = 0;
 	smart_str_append_unsigned(buf, count);
 	smart_str_appendl(buf, ":{", 2);
 	if (count > 0) {
@@ -1083,6 +1109,7 @@ static void php_var_serialize_nested_data(smart_str *buf, zval *struc, HashTable
 				continue;
 			}
 
+			actual++;
 			if (!key) {
 				php_var_serialize_long(buf, index);
 			} else {
@@ -1108,6 +1135,7 @@ static void php_var_serialize_nested_data(smart_str *buf, zval *struc, HashTable
 		} ZEND_HASH_FOREACH_END();
 	}
 	smart_str_appendc(buf, '}');
+	php_var_serialize_fix_count(buf, count_pos, count, actual);
 }
 /* }}} */
 
@@ -1251,9 +1279,13 @@ again:
 					}
 
 					php_var_serialize_class_name(buf, &obj);
-					smart_str_append_unsigned(buf, zend_hash_num_elements(Z_ARRVAL(retval)));
+					count = zend_hash_num_elements(Z_ARRVAL(retval));
+					uint32_t actual = 0;
+					size_t count_pos = smart_str_get_len(buf);
+					smart_str_append_unsigned(buf, count);
 					smart_str_appendl(buf, ":{", 2);
 					ZEND_HASH_FOREACH_KEY_VAL(Z_ARRVAL(retval), index, key, data) {
+						actual++;
 						if (!key) {
 							php_var_serialize_long(buf, index);
 						} else {
@@ -1266,6 +1298,7 @@ again:
 						php_var_serialize_intern(buf, data, var_hash, Z_REFCOUNT(retval) > 1, false);
 					} ZEND_HASH_FOREACH_END();
 					smart_str_appendc(buf, '}');
+					php_var_serialize_fix_count(buf, count_pos, count, actual);
 
 					zval_ptr_dtor(&obj);
 					zval_ptr_dtor(&retval);
@@ -1333,6 +1366,9 @@ again:
 					}
 				}
 
+				zval obj_copy;
+				ZVAL_OBJ_COPY(&obj_copy, Z_OBJ_P(struc));
+				struc = &obj_copy;
 				incomplete_class = php_var_serialize_class_name(buf, struc);
 
 				if (Z_OBJ_P(struc)->properties == NULL
@@ -1360,6 +1396,8 @@ again:
 						}
 					}
 					if (count) {
+						uint32_t actual = 0;
+						size_t count_pos = smart_str_get_len(buf);
 						smart_str_append_unsigned(buf, count);
 						smart_str_appendl(buf, ":{", 2);
 						for (i = 0; i < ce->default_properties_count; i++) {
@@ -1372,6 +1410,7 @@ again:
 								continue;
 							}
 
+							actual++;
 							php_var_serialize_string(buf, ZSTR_VAL(prop_info->name), ZSTR_LEN(prop_info->name));
 
 							if (Z_ISREF_P(prop) && Z_REFCOUNT_P(prop) == 1) {
@@ -1381,9 +1420,11 @@ again:
 							php_var_serialize_intern(buf, prop, var_hash, false, false);
 						}
 						smart_str_appendc(buf, '}');
+						php_var_serialize_fix_count(buf, count_pos, count, actual);
 					} else {
 						smart_str_appendl(buf, "0:{}", 4);
 					}
+					zval_ptr_dtor(&obj_copy);
 					return;
 				}
 				myht = zend_get_properties_for(struc, ZEND_PROP_PURPOSE_SERIALIZE);
@@ -1395,6 +1436,7 @@ again:
 				}
 				php_var_serialize_nested_data(buf, struc, myht, count, incomplete_class, var_hash, GC_REFCOUNT(myht) > 1);
 				zend_release_properties(myht);
+				zval_ptr_dtor(&obj_copy);
 				return;
 			}
 		case IS_ARRAY: {

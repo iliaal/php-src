@@ -272,6 +272,9 @@ PHP                                                                        NEWS
     rmdir(), touch(), chmod() or stat(). (Ilia Alshanetsky)
 
 - Standard:
+  . Fixed serialize() writing a stale member count when __serialize() changed
+    the object, and SplObjectStorage::serialize() doing the same for its
+    storage. (Ilia Alshanetsky)
   . Made extension names in ini_get_all() case-insensitive. (Weilin Du)
   . Fixed bug GH-25387 (Uploaded files leak in request_parse_body()).
     (Kévin Dunglas)

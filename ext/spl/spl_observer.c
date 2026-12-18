@@ -895,45 +895,37 @@ PHP_METHOD(SplObjectStorage, seek)
 PHP_METHOD(SplObjectStorage, serialize)
 {
 	spl_SplObjectStorage *intern = Z_SPLOBJSTORAGE_P(ZEND_THIS);
-
 	spl_SplObjectStorageElement *element;
-	zval members, flags;
-	HashPosition      pos;
+	zval members, flags, storage;
+	zval *entry;
 	php_serialize_data_t var_hash;
 	smart_str buf = {0};
+	bool is_object = true;
 
 	ZEND_PARSE_PARAMETERS_NONE();
+
+	array_init_size(&storage, 2 * zend_hash_num_elements(&intern->storage));
+	ZEND_HASH_FOREACH_PTR(&intern->storage, element) {
+		zval obj, inf;
+		ZVAL_OBJ_COPY(&obj, element->obj);
+		zend_hash_next_index_insert(Z_ARRVAL(storage), &obj);
+		ZVAL_COPY(&inf, &element->inf);
+		zend_hash_next_index_insert(Z_ARRVAL(storage), &inf);
+	} ZEND_HASH_FOREACH_END();
 
 	PHP_VAR_SERIALIZE_INIT(var_hash);
 
 	/* storage */
 	smart_str_appendl(&buf, "x:", 2);
-	ZVAL_LONG(&flags, zend_hash_num_elements(&intern->storage));
+	ZVAL_LONG(&flags, zend_hash_num_elements(Z_ARRVAL(storage)) / 2);
 	php_var_serialize(&buf, &flags, &var_hash);
 
-	zend_hash_internal_pointer_reset_ex(&intern->storage, &pos);
-
-	while (zend_hash_has_more_elements_ex(&intern->storage, &pos) == SUCCESS) {
-		zval obj;
-		if ((element = zend_hash_get_current_data_ptr_ex(&intern->storage, &pos)) == NULL) {
-			smart_str_free(&buf);
-			PHP_VAR_SERIALIZE_DESTROY(var_hash);
-			RETURN_NULL();
-		}
-		ZVAL_OBJ(&obj, element->obj);
-
-		/* Protect against modification; we need a full copy because the data may be refcounted. */
-		zval inf_copy;
-		ZVAL_COPY(&inf_copy, &element->inf);
-
-		php_var_serialize(&buf, &obj, &var_hash);
-		smart_str_appendc(&buf, ',');
-		php_var_serialize(&buf, &inf_copy, &var_hash);
-		smart_str_appendc(&buf, ';');
-		zend_hash_move_forward_ex(&intern->storage, &pos);
-
-		zval_ptr_dtor(&inf_copy);
-	}
+	ZEND_HASH_FOREACH_VAL(Z_ARRVAL(storage), entry) {
+		php_var_serialize(&buf, entry, &var_hash);
+		smart_str_appendc(&buf, is_object ? ',' : ';');
+		is_object = !is_object;
+	} ZEND_HASH_FOREACH_END();
+	zval_ptr_dtor(&storage);
 
 	/* members */
 	smart_str_appendl(&buf, "m:", 2);
