@@ -129,6 +129,8 @@ PHP                                                                        NEWS
     PDO objects. (Ilia Alshanetsky)
 
 - PDO_ODBC:
+  . Fixed output parameters not being updated for procedures returning
+    rowsets. (Ilia Alshanetsky)
   . Fixed bug GH-26180 (SQLGetCursorName() length is not clamped before
     ZVAL_STRINGL() (out-of-bounds stack read)) (Calvin Buckley)
 

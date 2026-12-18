@@ -423,6 +423,7 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 				P->len = 0; /* is re-populated each EXEC_PRE */
 				P->outbuflen = 0;
 				P->outbuf = NULL;
+				P->executed = 0;
 
 				P->is_unicode = pdo_odbc_sqltype_is_unicode(S, sqltype);
 				if (P->is_unicode) {
@@ -470,6 +471,7 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 
 			case PDO_PARAM_EVT_EXEC_PRE:
 				P = param->driver_data;
+				P->executed = 1;
 				if (!Z_ISREF(param->parameter)) {
 					parameter = &param->parameter;
 				} else {
@@ -571,7 +573,7 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 			case PDO_PARAM_EVT_EXEC_POST:
 				P = param->driver_data;
 
-				if (P->outbuf) {
+				if (P->outbuf && P->executed) {
 					if (Z_ISREF(param->parameter)) {
 						parameter = Z_REFVAL(param->parameter);
 					} else {
@@ -911,6 +913,19 @@ static int odbc_stmt_get_attr(pdo_stmt_t *stmt, zend_long attr, zval *val)
 	}
 }
 
+static void odbc_stmt_read_output_params(pdo_stmt_t *stmt)
+{
+	if (stmt->bound_params) {
+		struct pdo_bound_param_data *param;
+
+		stmt->in_param_event = 1;
+		ZEND_HASH_FOREACH_PTR(stmt->bound_params, param) {
+			odbc_stmt_param_hook(stmt, param, PDO_PARAM_EVT_EXEC_POST);
+		} ZEND_HASH_FOREACH_END();
+		stmt->in_param_event = 0;
+	}
+}
+
 static int odbc_stmt_next_rowset(pdo_stmt_t *stmt)
 {
 	SQLRETURN rc;
@@ -922,6 +937,12 @@ static int odbc_stmt_next_rowset(pdo_stmt_t *stmt)
 	 * MSDN ODBC docs */
 	rc = SQLMoreResults(S->stmt);
 
+	if (rc == SQL_NO_DATA) {
+		if (stmt->executed) {
+			odbc_stmt_read_output_params(stmt);
+		}
+		return 0;
+	}
 	if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
 		return 0;
 	}
