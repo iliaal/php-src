@@ -494,7 +494,11 @@ static int pgsql_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *
 					S->param_lengths[param->paramno] = 0;
 				}
 				if (param->driver_data) {
-					efree(param->driver_data);
+					pdo_pgsql_bound_param *P = param->driver_data;
+					if (P->value) {
+						zend_string_release(P->value);
+					}
+					efree(P);
 				}
 				break;
 
@@ -562,6 +566,16 @@ static int pgsql_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *
 					}
 					*/
 
+					pdo_pgsql_bound_param *P = param->driver_data;
+					if (P == NULL) {
+						P = ecalloc(1, sizeof(*P));
+						param->driver_data = P;
+					}
+					if (P->value) {
+						zend_string_release(P->value);
+						P->value = NULL;
+					}
+
 					if (Z_ISREF(param->parameter)) {
 						parameter = Z_REFVAL(param->parameter);
 					} else {
@@ -575,12 +589,6 @@ static int pgsql_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *
 						if (stm) {
 							if (php_stream_is(stm, &pdo_pgsql_lob_stream_ops)) {
 								struct pdo_pgsql_lob_self *self = (struct pdo_pgsql_lob_self*)stm->abstract;
-								pdo_pgsql_bound_param *P = param->driver_data;
-
-								if (P == NULL) {
-									P = ecalloc(1, sizeof(*P));
-									param->driver_data = P;
-								}
 								P->oid = htonl(self->oid);
 								S->param_values[param->paramno] = (char*)&P->oid;
 								S->param_lengths[param->paramno] = sizeof(P->oid);
@@ -612,8 +620,9 @@ static int pgsql_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *
 						S->param_formats[param->paramno] = 0;
 					} else {
 						convert_to_string(parameter);
-						S->param_values[param->paramno] = Z_STRVAL_P(parameter);
-						S->param_lengths[param->paramno] = Z_STRLEN_P(parameter);
+						P->value = zend_string_copy(Z_STR_P(parameter));
+						S->param_values[param->paramno] = ZSTR_VAL(P->value);
+						S->param_lengths[param->paramno] = ZSTR_LEN(P->value);
 						S->param_formats[param->paramno] = 0;
 					}
 
