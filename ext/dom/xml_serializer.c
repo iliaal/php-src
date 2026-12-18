@@ -52,8 +52,14 @@
 
 /* https://w3c.github.io/DOM-Parsing/#dfn-namespace-prefix-map
  * This associates a namespace uri with a list of possible prefixes. */
+typedef struct dom_xml_ns_prefix_map_entry {
+	struct dom_xml_ns_prefix_map_entry *next;
+	zend_string *ns;
+} dom_xml_ns_prefix_map_entry;
+
 typedef struct {
 	HashTable *ht;
+	dom_xml_ns_prefix_map_entry *trail;
 } dom_xml_ns_prefix_map;
 
 /* https://w3c.github.io/DOM-Parsing/#dfn-local-prefixes-map */
@@ -111,41 +117,39 @@ static zend_always_inline void dom_xml_ns_prefix_map_ctor(dom_xml_ns_prefix_map 
 {
 	ALLOC_HASHTABLE(map->ht);
 	zend_hash_init(map->ht, 8, NULL, NULL, false);
+	map->trail = NULL;
 }
 
-static void dom_xml_ns_prefix_map_destroy(dom_xml_ns_prefix_map *map)
+static void dom_xml_ns_prefix_map_rollback(dom_xml_ns_prefix_map *map, dom_xml_ns_prefix_map_entry *checkpoint)
 {
-	HashTable *list;
-	ZEND_HASH_MAP_FOREACH_PTR(map->ht, list) {
-		if (GC_DELREF(list) == 0) {
-			zval *tmp;
-			ZEND_HASH_PACKED_FOREACH_VAL(list, tmp) {
-				if (DOM_Z_IS_OWNED(tmp)) {
-					efree(Z_PTR_P(tmp));
-				}
-			} ZEND_HASH_FOREACH_END();
-
+	while (map->trail != checkpoint) {
+		dom_xml_ns_prefix_map_entry *entry = map->trail;
+		map->trail = entry->next;
+		HashTable *list = zend_hash_find_ptr(map->ht, entry->ns);
+		ZEND_ASSERT(list != NULL && zend_hash_num_elements(list) > 0);
+		zend_ulong index = zend_hash_num_elements(list) - 1;
+		zval *tmp = zend_hash_index_find(list, index);
+		ZEND_ASSERT(tmp != NULL);
+		if (DOM_Z_IS_OWNED(tmp)) {
+			efree(Z_PTR_P(tmp));
+		}
+		zend_hash_index_del(list, index);
+		if (zend_hash_num_elements(list) == 0) {
+			zend_hash_del(map->ht, entry->ns);
 			zend_hash_destroy(list);
 			efree(list);
 		}
-	} ZEND_HASH_FOREACH_END();
-
-	zend_hash_destroy(map->ht);
-	efree(map->ht);
-	map->ht = NULL;
-}
-
-static zend_always_inline void dom_xml_ns_prefix_map_dtor(dom_xml_ns_prefix_map *map)
-{
-	if (GC_DELREF(map->ht) == 0) {
-		dom_xml_ns_prefix_map_destroy(map);
+		zend_string_release_ex(entry->ns, false);
+		efree(entry);
 	}
 }
 
-static zend_always_inline void dom_xml_ns_prefix_map_copy(dom_xml_ns_prefix_map *dst, const dom_xml_ns_prefix_map *src)
+static void dom_xml_ns_prefix_map_dtor(dom_xml_ns_prefix_map *map)
 {
-	dst->ht = src->ht;
-	GC_ADDREF(dst->ht);
+	dom_xml_ns_prefix_map_rollback(map, NULL);
+	zend_hash_destroy(map->ht);
+	efree(map->ht);
+	map->ht = NULL;
 }
 
 static zend_always_inline void dom_xml_local_prefix_map_ctor(dom_xml_local_prefix_map *map)
@@ -218,35 +222,18 @@ static void dom_xml_ns_prefix_map_add(
 		ns = BAD_CAST "";
 	}
 
-	if (GC_REFCOUNT(map->ht) > 1) {
-		GC_DELREF(map->ht);
-		map->ht = zend_array_dup(map->ht);
-
-		HashTable *list;
-		ZEND_HASH_MAP_FOREACH_PTR(map->ht, list) {
-			GC_ADDREF(list);
-		} ZEND_HASH_FOREACH_END();
-	}
-
 	/* 1. Let candidates list be the result of retrieving a list from map where there exists a key in map
 	*     that matches the value of ns
 	 *    or if there is no such key, then let candidates list be null. */
-	HashTable *list = zend_hash_str_find_ptr(map->ht, (const char *) ns, ns_length);
+	zend_string *ns_key = zend_string_init((const char *) ns, ns_length, false);
+	HashTable *list = zend_hash_find_ptr(map->ht, ns_key);
 
 	/* 2. If candidates list is null, then create a new list with prefix as the only item in the list,
 	 *    and associate that list with a new key ns in map. */
 	if (list == NULL) {
 		ALLOC_HASHTABLE(list);
 		zend_hash_init(list, 8, NULL, NULL, false);
-		zend_hash_str_add_new_ptr(map->ht, (const char *) ns, ns_length, list);
-	} else if (GC_REFCOUNT(list) > 1) {
-		GC_DELREF(list);
-		list = zend_array_dup(list);
-		ZEND_HASH_PACKED_FOREACH_VAL(list, zval *val) {
-			/* Descendant does not own the data. */
-			DOM_Z_UNOWNED(val, Z_PTR_P(val));
-		} ZEND_HASH_FOREACH_END();
-		zend_hash_str_update_ptr(map->ht, (const char *) ns, ns_length, list);
+		zend_hash_add_new_ptr(map->ht, ns_key, list);
 	}
 
 	/* 3. (Otherwise), append prefix to the end of candidates list. */
@@ -256,7 +243,11 @@ static void dom_xml_ns_prefix_map_add(
 	} else {
 		DOM_Z_UNOWNED(&tmp, prefix);
 	}
-	zend_hash_next_index_insert_new(list, &tmp);
+	zend_hash_index_add_new(list, zend_hash_num_elements(list), &tmp);
+	dom_xml_ns_prefix_map_entry *entry = emalloc(sizeof(*entry));
+	entry->ns = ns_key;
+	entry->next = map->trail;
+	map->trail = entry;
 }
 
 /* https://w3c.github.io/DOM-Parsing/#dfn-found */
@@ -943,16 +934,17 @@ static int dom_xml_serialize_element_node(
 	/* 5. Let ignore namespace definition attribute be a boolean flag with value false. */
 	bool ignore_namespace_definition_attribute = false;
 
-	/* 6. Given prefix map, copy a namespace prefix map and let map be the result. */
-	dom_xml_ns_prefix_map map;
-	dom_xml_ns_prefix_map_copy(&map, namespace_prefix_map);
+	/* 6. Given prefix map, copy a namespace prefix map and let map be the result.
+	 *    => Additions are undone on return instead of copying the map. */
+	dom_xml_ns_prefix_map *map = namespace_prefix_map;
+	dom_xml_ns_prefix_map_entry *checkpoint = map->trail;
 
 	/* 7. Let local prefixes map be an empty map. */
 	dom_xml_local_prefix_map local_prefixes_map;
 	dom_xml_local_prefix_map_ctor(&local_prefixes_map);
 
 	/* 8. Let local default namespace be the result of recording the namespace information for node given map and local prefixes map. */
-	const xmlChar *local_default_namespace = dom_recording_the_namespace_information(&map, &local_prefixes_map, element);
+	const xmlChar *local_default_namespace = dom_recording_the_namespace_information(map, &local_prefixes_map, element);
 
 	/* 9. Let inherited ns be a copy of namespace. */
 	const xmlChar *inherited_ns = namespace;
@@ -993,7 +985,7 @@ static int dom_xml_serialize_element_node(
 			candidate_prefix = NULL;
 		} else {
 			size_t ns_length = ns == NULL ? 0 : strlen((const char *) ns);
-			candidate_prefix = dom_retrieve_a_preferred_prefix_string(&map, &local_prefixes_map, prefix, ns, ns_length);
+			candidate_prefix = dom_retrieve_a_preferred_prefix_string(map, &local_prefixes_map, prefix, ns, ns_length);
 		}
 
 		/* 12.3. If the value of prefix matches "xmlns", then run the following steps: */
@@ -1033,10 +1025,10 @@ static int dom_xml_serialize_element_node(
 			/* 12.5.1. If the local prefixes map contains a key matching prefix, ... */
 			size_t prefix_length = strlen((const char *) prefix);
 			if (dom_xml_local_prefix_map_contains(&local_prefixes_map, prefix, prefix_length)) {
-				prefix = dom_xml_generate_a_prefix(&map, &local_prefixes_map, ns, ns_length, prefix_index);
+				prefix = dom_xml_generate_a_prefix(map, &local_prefixes_map, ns, ns_length, prefix_index);
 			} else { /* else branch fixes spec issue: generating a prefix already adds it to the maps. */
 				/* 12.5.2. Add prefix to map given namespace ns. */
-				dom_xml_ns_prefix_map_add(&map, prefix, false, ns, ns_length);
+				dom_xml_ns_prefix_map_add(map, prefix, false, ns, ns_length);
 				/* This is not spelled out in spec, but we have to do this to avoid conflicts (see default_namespace_move.phpt). */
 				dom_xml_local_prefix_map_add(&local_prefixes_map, prefix, prefix_length, ns);
 			}
@@ -1094,7 +1086,7 @@ static int dom_xml_serialize_element_node(
 
 	/* 13. Append to markup the result of the XML serialization of node's attributes given map, prefix index,
 	 *     local prefixes map, ignore namespace definition attribute flag, and require well-formed flag. */
-	TRY_OR_CLEANUP(dom_xml_serialize_attributes(ctx->out, element, &map, &local_prefixes_map, prefix_index, ignore_namespace_definition_attribute, require_well_formed));
+	TRY_OR_CLEANUP(dom_xml_serialize_attributes(ctx->out, element, map, &local_prefixes_map, prefix_index, ignore_namespace_definition_attribute, require_well_formed));
 
 	/* 14. If ns is the HTML namespace, and the node's list of children is empty, and the node's localName matches
 	 *     any one of the following void elements: ... */
@@ -1164,7 +1156,7 @@ static int dom_xml_serialize_element_node(
 			if (should_format) {
 				TRY_OR_CLEANUP(dom_xml_output_indents(ctx->out, indent));
 			}
-			TRY_OR_CLEANUP(dom_xml_serialization_algorithm(ctx, &map, child, inherited_ns, prefix_index, indent, require_well_formed));
+			TRY_OR_CLEANUP(dom_xml_serialization_algorithm(ctx, map, child, inherited_ns, prefix_index, indent, require_well_formed));
 		}
 
 		if (should_format) {
@@ -1180,12 +1172,12 @@ static int dom_xml_serialize_element_node(
 
 	/* 21. Return the value of markup.
 	 *     => We use the output buffer instead. */
-	dom_xml_ns_prefix_map_dtor(&map);
+	dom_xml_ns_prefix_map_rollback(map, checkpoint);
 	dom_xml_local_prefix_map_dtor(&local_prefixes_map);
 	return 0;
 
 cleanup:
-	dom_xml_ns_prefix_map_dtor(&map);
+	dom_xml_ns_prefix_map_rollback(map, checkpoint);
 	dom_xml_local_prefix_map_dtor(&local_prefixes_map);
 	return -1;
 }
