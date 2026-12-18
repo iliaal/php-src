@@ -116,8 +116,13 @@ static int pdo_sqlite_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_d
 
 			if (param->is_param) {
 
-				if (param->paramno == -1) {
+				if (param->paramno == -1 && param->name) {
 					param->paramno = sqlite3_bind_parameter_index(S->stmt, ZSTR_VAL(param->name)) - 1;
+				}
+				if (!param->name && (param->paramno < 0 || param->paramno > INT_MAX - 1)) {
+					memcpy(stmt->error_code, "HY093", sizeof(stmt->error_code));
+					S->H->einfo.errcode = 0;
+					return 0;
 				}
 
 				switch (PDO_PARAM_TYPE(param->param_type)) {

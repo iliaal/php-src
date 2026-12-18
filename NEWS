@@ -138,6 +138,10 @@ PHP                                                                        NEWS
   . Fixed bug GH-26305 (Use-after-free when a re-executed statement omits a
     bound parameter). (Yun Dou)
 
+- PDO_SQLITE:
+  . Fixed crash and placeholder aliasing with out-of-range parameter
+    numbers. (Ilia Alshanetsky)
+
 - Phar:
   . Fixed Phar::webPhar() hanging on empty static files or truncated entries.
     (Ho Hoang Phu)
