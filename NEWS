@@ -128,6 +128,10 @@ PHP                                                                        NEWS
     aggregates, or collations of a persistent connection shared by several
     PDO objects. (Ilia Alshanetsky)
 
+- PDO_DBLIB:
+  . Fixed SQL containing NUL bytes being truncated at the first NUL byte
+    instead of rejected. (Ilia Alshanetsky)
+
 - PDO_ODBC:
   . Fixed bug GH-26180 (SQLGetCursorName() length is not clamped before
     ZVAL_STRINGL() (out-of-bounds stack read)) (Calvin Buckley)

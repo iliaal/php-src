@@ -178,6 +178,11 @@ static int pdo_dblib_stmt_execute(pdo_stmt_t *stmt)
 
 	dbsetuserdata(H->link, (BYTE*) &S->err);
 
+	if (memchr(ZSTR_VAL(stmt->active_query_string), '\0', ZSTR_LEN(stmt->active_query_string))) {
+		pdo_dblib_set_error(&S->err, "SQL query must not contain NUL bytes");
+		return 0;
+	}
+
 	pdo_dblib_stmt_cursor_closer(stmt);
 
 	if (FAIL == dbcmd(H->link, ZSTR_VAL(stmt->active_query_string))) {

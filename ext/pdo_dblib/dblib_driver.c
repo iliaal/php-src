@@ -123,6 +123,11 @@ static zend_long dblib_handle_doer(pdo_dbh_t *dbh, const zend_string *sql)
 
 	dbsetuserdata(H->link, (BYTE*)&H->err);
 
+	if (memchr(ZSTR_VAL(sql), '\0', ZSTR_LEN(sql))) {
+		pdo_dblib_set_error(&H->err, "SQL query must not contain NUL bytes");
+		return -1;
+	}
+
 	if (FAIL == dbcmd(H->link, ZSTR_VAL(sql))) {
 		return -1;
 	}
