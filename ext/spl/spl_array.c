@@ -1291,6 +1291,14 @@ PHP_METHOD(ArrayObject, serialize)
 	RETURN_STR(smart_str_extract(&buf));
 } /* }}} */
 
+static void spl_array_reset_iterator(spl_array_object *intern)
+{
+	if (intern->ht_iter != (uint32_t) -1) {
+		zend_hash_iterator_del(intern->ht_iter);
+		intern->ht_iter = (uint32_t) -1;
+	}
+}
+
 /* {{{ unserialize the object */
 PHP_METHOD(ArrayObject, unserialize)
 {
@@ -1345,10 +1353,17 @@ PHP_METHOD(ArrayObject, unserialize)
 
 	if (flags & SPL_ARRAY_IS_SELF) {
 		/* If IS_SELF is used, the flags are not followed by an array/object */
-		intern->ar_flags &= ~SPL_ARRAY_CLONE_MASK;
+		intern->ar_flags &= ~(SPL_ARRAY_CLONE_MASK | SPL_ARRAY_USE_OTHER);
 		intern->ar_flags |= flags & SPL_ARRAY_CLONE_MASK;
-		zval_ptr_dtor(&intern->array);
+		spl_array_reset_iterator(intern);
+		zval garbage;
+		ZVAL_COPY_VALUE(&garbage, &intern->array);
 		ZVAL_UNDEF(&intern->array);
+		zval_ptr_dtor(&garbage);
+		if (UNEXPECTED(EG(exception))) {
+			PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
+			RETURN_THROWS();
+		}
 	} else {
 		if (*p!='a' && *p!='O' && *p!='C' && *p!='r') {
 			goto outexcept;
@@ -1360,16 +1375,24 @@ PHP_METHOD(ArrayObject, unserialize)
 			goto outexcept;
 		}
 
-		intern->ar_flags &= ~SPL_ARRAY_CLONE_MASK;
-		intern->ar_flags |= flags & SPL_ARRAY_CLONE_MASK;
-
 		if (Z_TYPE_P(array) == IS_ARRAY) {
-			zval_ptr_dtor(&intern->array);
+			zval garbage;
+			intern->ar_flags &= ~(SPL_ARRAY_CLONE_MASK | SPL_ARRAY_USE_OTHER);
+			intern->ar_flags |= flags & SPL_ARRAY_CLONE_MASK;
+			spl_array_reset_iterator(intern);
+			ZVAL_COPY_VALUE(&garbage, &intern->array);
 			ZVAL_COPY_VALUE(&intern->array, array);
 			ZVAL_NULL(array);
 			SEPARATE_ARRAY(&intern->array);
+			zval_ptr_dtor(&garbage);
 		} else {
+			intern->ar_flags &= ~(SPL_ARRAY_CLONE_MASK & ~SPL_ARRAY_IS_SELF);
+			intern->ar_flags |= flags & (SPL_ARRAY_CLONE_MASK & ~SPL_ARRAY_IS_SELF);
 			spl_array_set_array(object, intern, array, 0L, true);
+		}
+		if (UNEXPECTED(EG(exception))) {
+			PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
+			RETURN_THROWS();
 		}
 
 		if (*p != ';') {
@@ -1453,6 +1476,11 @@ PHP_METHOD(ArrayObject, __unserialize)
 		RETURN_THROWS();
 	}
 
+	if (intern->nApplyCount > 0) {
+		zend_throw_error(NULL, "Modification of ArrayObject during sorting is prohibited");
+		RETURN_THROWS();
+	}
+
 	flags_zv          = zend_hash_index_find(data, 0);
 	storage_zv        = zend_hash_index_find(data, 1);
 	members_zv        = zend_hash_index_find(data, 2);
@@ -1468,19 +1496,27 @@ PHP_METHOD(ArrayObject, __unserialize)
 	}
 
 	flags = Z_LVAL_P(flags_zv);
-	intern->ar_flags &= ~SPL_ARRAY_CLONE_MASK;
-	intern->ar_flags |= flags & SPL_ARRAY_CLONE_MASK;
 
 	if (flags & SPL_ARRAY_IS_SELF) {
-		zval_ptr_dtor(&intern->array);
+		zval garbage;
+		intern->ar_flags &= ~(SPL_ARRAY_CLONE_MASK | SPL_ARRAY_USE_OTHER);
+		intern->ar_flags |= flags & SPL_ARRAY_CLONE_MASK;
+		spl_array_reset_iterator(intern);
+		ZVAL_COPY_VALUE(&garbage, &intern->array);
 		ZVAL_UNDEF(&intern->array);
+		zval_ptr_dtor(&garbage);
 	} else {
 		if (Z_TYPE_P(storage_zv) != IS_OBJECT && Z_TYPE_P(storage_zv) != IS_ARRAY) {
 			/* TODO Use UnexpectedValueException instead? And better error message? */
 			zend_throw_exception(spl_ce_InvalidArgumentException, "Passed variable is not an array or object", 0);
 			RETURN_THROWS();
 		}
+		intern->ar_flags &= ~(SPL_ARRAY_CLONE_MASK & ~SPL_ARRAY_IS_SELF);
+		intern->ar_flags |= flags & (SPL_ARRAY_CLONE_MASK & ~SPL_ARRAY_IS_SELF);
 		spl_array_set_array(ZEND_THIS, intern, storage_zv, 0L, true);
+	}
+	if (UNEXPECTED(EG(exception))) {
+		RETURN_THROWS();
 	}
 
 	object_properties_load(&intern->std, Z_ARRVAL_P(members_zv));

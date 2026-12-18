@@ -255,6 +255,8 @@ PHP                                                                        NEWS
     for EAGAIN. (lacatoire)
 
 - SPL:
+  . Fixed ArrayObject unserialization crashing when an old element's destructor
+    replaced the storage in the self-referencing case. (Ilia Alshanetsky)
   . Fixed bug GH-23385 (SplDoublyLinkedList::serialize() use-after-free when
     __serialize() removes an element). (David Carlier)
 
