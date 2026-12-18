@@ -470,7 +470,7 @@ static zend_result php_session_initialize(void) /* {{{ */
 		if (!PS(id)) {
 			php_session_abort();
 			if (!EG(exception)) {
-				zend_throw_error(NULL, "Failed to create session ID: %s (path: %s)", PS(mod)->s_name, PS(save_path));
+				php_error_docref(NULL, E_WARNING, "Failed to create session ID: %s (path: %s)", PS(mod)->s_name, PS(save_path));
 			}
 			return FAILURE;
 		}
@@ -488,7 +488,7 @@ static zend_result php_session_initialize(void) /* {{{ */
 		if (!PS(id)) {
 			php_session_abort();
 			if (!EG(exception)) {
-				zend_throw_error(NULL, "Failed to create session ID: %s (path: %s)", PS(mod)->s_name, PS(save_path));
+				php_error_docref(NULL, E_WARNING, "Failed to create session ID: %s (path: %s)", PS(mod)->s_name, PS(save_path));
 			}
 			return FAILURE;
 		}
