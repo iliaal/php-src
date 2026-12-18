@@ -960,6 +960,12 @@ PHP_METHOD(SplObjectStorage, unserialize)
 	zval *pcount, *pmembers;
 	spl_SplObjectStorageElement *element;
 	zend_long count;
+	typedef struct _spl_sos_pending {
+		zval *entry;
+		zval *inf;
+		struct _spl_sos_pending *next;
+	} spl_sos_pending;
+	spl_sos_pending *pending = NULL, **pending_tail = &pending;
 
 	if (zend_parse_parameters(ZEND_NUM_ARGS(), "s", &buf, &buf_len) == FAILURE) {
 		RETURN_THROWS();
@@ -990,11 +996,12 @@ PHP_METHOD(SplObjectStorage, unserialize)
 	}
 
 	while (count-- > 0) {
-		spl_SplObjectStorageElement *pelement;
-		zend_hash_key key;
-		zval *entry = var_tmp_var(&var_hash);
-		zval inf;
-		ZVAL_UNDEF(&inf);
+		spl_sos_pending *item = emalloc(sizeof(spl_sos_pending));
+		item->entry = var_tmp_var(&var_hash);
+		item->inf = var_tmp_var(&var_hash);
+		item->next = NULL;
+		*pending_tail = item;
+		pending_tail = &item->next;
 
 		if (*p != ';') {
 			goto outexcept;
@@ -1003,25 +1010,58 @@ PHP_METHOD(SplObjectStorage, unserialize)
 		if(*p != 'O' && *p != 'C' && *p != 'r') {
 			goto outexcept;
 		}
-		/* store reference to allow cross-references between different elements */
-		if (!php_var_unserialize(entry, &p, s + buf_len, &var_hash)) {
+		if (!php_var_unserialize(item->entry, &p, s + buf_len, &var_hash)) {
 			goto outexcept;
 		}
-		if (*p == ',') { /* new version has inf */
+		if (*p == ',') {
 			++p;
-			if (!php_var_unserialize(&inf, &p, s + buf_len, &var_hash)) {
-				zval_ptr_dtor(&inf);
+			if (!php_var_unserialize(item->inf, &p, s + buf_len, &var_hash)) {
 				goto outexcept;
 			}
 		}
-		if (Z_TYPE_P(entry) != IS_OBJECT) {
-			zval_ptr_dtor(&inf);
+		if (Z_TYPE_P(item->entry) != IS_OBJECT) {
 			goto outexcept;
 		}
+	}
 
-		if (spl_object_storage_get_hash(&key, intern, Z_OBJ_P(entry)) == FAILURE) {
-			zval_ptr_dtor(&inf);
+	if (*p != ';') {
+		goto outexcept;
+	}
+	++p;
+
+	if (*p!= 'm' || *++p != ':') {
+		goto outexcept;
+	}
+	++p;
+
+	pmembers = var_tmp_var(&var_hash);
+	if (!php_var_unserialize(pmembers, &p, s + buf_len, &var_hash) || Z_TYPE_P(pmembers) != IS_ARRAY) {
+		goto outexcept;
+	}
+
+	if (p != s + buf_len) {
+		goto outexcept;
+	}
+
+	for (spl_sos_pending *item = pending; item; item = item->next) {
+		ZVAL_DEREF(item->entry);
+		if (Z_TYPE_P(item->entry) != IS_OBJECT) {
+			goto outexcept;
+		}
+	}
+	while (pending) {
+		spl_sos_pending *item = pending;
+		spl_SplObjectStorageElement *pelement;
+		zend_hash_key key;
+		pending = item->next;
+		if (spl_object_storage_get_hash(&key, intern, Z_OBJ_P(item->entry)) == FAILURE) {
+			efree(item);
 			if (EG(exception)) {
+				while (pending) {
+					spl_sos_pending *next = pending->next;
+					efree(pending);
+					pending = next;
+				}
 				PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
 				RETURN_THROWS();
 			}
@@ -1037,33 +1077,22 @@ PHP_METHOD(SplObjectStorage, unserialize)
 			ZVAL_OBJ(&obj, pelement->obj);
 			var_push_dtor(&var_hash, &obj);
 		}
-		element = spl_object_storage_attach(intern, Z_OBJ_P(entry), Z_ISUNDEF(inf)?NULL:&inf);
+		element = spl_object_storage_attach(intern, Z_OBJ_P(item->entry), Z_ISUNDEF_P(item->inf)?NULL:item->inf);
 		if (UNEXPECTED(!element)) {
-			zval_ptr_dtor(&inf);
+			efree(item);
 			if (EG(exception)) {
+				while (pending) {
+					spl_sos_pending *next = pending->next;
+					efree(pending);
+					pending = next;
+				}
 				PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
 				RETURN_THROWS();
 			}
 			goto outexcept;
 		}
-		var_replace(&var_hash, &inf, &element->inf);
-		zval_ptr_dtor(&inf);
-	}
-
-	if (*p != ';') {
-		goto outexcept;
-	}
-	++p;
-
-	/* members */
-	if (*p!= 'm' || *++p != ':') {
-		goto outexcept;
-	}
-	++p;
-
-	pmembers = var_tmp_var(&var_hash);
-	if (!php_var_unserialize(pmembers, &p, s + buf_len, &var_hash) || Z_TYPE_P(pmembers) != IS_ARRAY) {
-		goto outexcept;
+		var_replace(&var_hash, item->inf, &element->inf);
+		efree(item);
 	}
 
 	/* copy members */
@@ -1074,7 +1103,14 @@ PHP_METHOD(SplObjectStorage, unserialize)
 
 outexcept:
 	PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
-	zend_throw_exception_ex(spl_ce_UnexpectedValueException, 0, "Error at offset %zd of %zd bytes", ((char*)p - buf), buf_len);
+	while (pending) {
+		spl_sos_pending *next = pending->next;
+		efree(pending);
+		pending = next;
+	}
+	if (!EG(exception)) {
+		zend_throw_exception_ex(spl_ce_UnexpectedValueException, 0, "Error at offset %zd of %zd bytes", ((char*)p - buf), buf_len);
+	}
 	RETURN_THROWS();
 
 } /* }}} */
