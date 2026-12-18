@@ -2016,6 +2016,8 @@ consult the installation file that came with this distribution, or visit \n\
 
 			/* Set up handler to kill children upon exit */
 			act.sa_flags = 0;
+			act.sa_handler = SIG_DFL;
+			sigaction(SIGCHLD, &act, NULL);
 			act.sa_handler = fastcgi_cleanup;
 			if (sigaction(SIGTERM, &act, &old_term) ||
 				sigaction(SIGINT,  &act, &old_int)  ||
@@ -2070,6 +2072,9 @@ consult the installation file that came with this distribution, or visit \n\
 							running--;
 							break;
 						} else if (exit_signal) {
+							break;
+						} else if (errno == ECHILD) {
+							running = 0;
 							break;
 						}
 					}
