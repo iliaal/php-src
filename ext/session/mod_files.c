@@ -332,18 +332,39 @@ static int ps_files_cleanup_dir(const zend_string *dirname, zend_long maxlifetim
 	return (nrdels);
 }
 
-static zend_result ps_files_key_exists(ps_files *data, const zend_string *key)
+typedef enum {
+	PS_FILES_KEY_EXISTS,
+	PS_FILES_KEY_ABSENT,
+	PS_FILES_KEY_ERROR
+} ps_files_key_status;
+
+static ps_files_key_status ps_files_key_exists(ps_files *data, const zend_string *key)
 {
 	char buf[MAXPATHLEN];
 	zend_stat_t sbuf = {0};
+	char *separator;
 
 	if (!key || !ps_files_path_create(buf, sizeof(buf), data, key)) {
-		return FAILURE;
+		return PS_FILES_KEY_ERROR;
 	}
-	if (VCWD_STAT(buf, &sbuf)) {
-		return FAILURE;
+	if (VCWD_LSTAT(buf, &sbuf) == 0) {
+		if (S_ISLNK(sbuf.st_mode) && VCWD_STAT(buf, &sbuf) != 0) {
+			return PS_FILES_KEY_ERROR;
+		}
+		return PS_FILES_KEY_EXISTS;
 	}
-	return SUCCESS;
+	if (errno != ENOENT) {
+		return PS_FILES_KEY_ERROR;
+	}
+	separator = strrchr(buf, PHP_DIR_SEPARATOR);
+	if (!separator) {
+		return PS_FILES_KEY_ERROR;
+	}
+	separator[separator == buf ? 1 : 0] = '\0';
+	if (VCWD_STAT(buf, &sbuf) != 0 || !S_ISDIR(sbuf.st_mode) || VCWD_ACCESS(buf, W_OK | X_OK) != 0) {
+		return PS_FILES_KEY_ERROR;
+	}
+	return PS_FILES_KEY_ABSENT;
 }
 
 
@@ -674,11 +695,18 @@ PS_CREATE_SID_FUNC(files)
 		}
 		/* Check collision */
 		/* FIXME: mod_data(data) should not be NULL (User handler could be NULL) */
-		if (data && ps_files_key_exists(data, sid) == SUCCESS) {
-			zend_string_release_ex(sid, 0);
-			sid = NULL;
-			if (--maxfail < 0) {
+		if (data) {
+			ps_files_key_status status = ps_files_key_exists(data, sid);
+			if (status == PS_FILES_KEY_ERROR) {
+				zend_string_release_ex(sid, 0);
 				return NULL;
+			}
+			if (status == PS_FILES_KEY_EXISTS) {
+				zend_string_release_ex(sid, 0);
+				sid = NULL;
+				if (--maxfail < 0) {
+					return NULL;
+				}
 			}
 		}
 	} while(!sid);
@@ -700,5 +728,5 @@ PS_VALIDATE_SID_FUNC(files)
 {
 	PS_FILES_DATA;
 
-	return ps_files_key_exists(data, key);
+	return ps_files_key_exists(data, key) == PS_FILES_KEY_EXISTS ? SUCCESS : FAILURE;
 }
