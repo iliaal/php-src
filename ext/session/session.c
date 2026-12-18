@@ -3436,7 +3436,7 @@ static zend_result php_session_rfc1867_callback(unsigned int event, void *event_
 				add_assoc_string_ex(&progress->current_file, ZEND_STRL("tmp_name"), data->temp_filename);
 			}
 
-			add_assoc_long_ex(&progress->current_file, ZEND_STRL("error"), data->cancel_upload);
+			add_assoc_long_ex(&progress->current_file, ZEND_STRL("error"), data->cancel_upload ? data->cancel_upload : (progress->cancel_upload ? PHP_UPLOAD_ERROR_X : 0));
 			add_assoc_bool_ex(&progress->current_file, ZEND_STRL("done"),  true);
 
 			Z_LVAL_P(progress->post_bytes_processed) = data->post_bytes_processed;
@@ -3476,7 +3476,10 @@ static zend_result php_session_rfc1867_callback(unsigned int event, void *event_
 		break;
 	}
 
-	if (progress && progress->cancel_upload) {
+	if (progress && progress->cancel_upload
+			&& (event == MULTIPART_EVENT_FILE_DATA
+				|| (event == MULTIPART_EVENT_FILE_END
+					&& ((const multipart_event_file_end *) event_data)->cancel_upload == 0))) {
 		return FAILURE;
 	}
 	return retval;

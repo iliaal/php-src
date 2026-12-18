@@ -237,6 +237,9 @@ PHP                                                                        NEWS
     by return-value validation errors. (Ilia Alshanetsky)
   . Fixed calling SessionHandler::open() twice without an intervening
     close() when re-initializing an active session. (Ilia Alshanetsky)
+  . Fixed session.upload_progress cancel_upload dropping the cancelled files
+    from $_FILES instead of reporting UPLOAD_ERR_EXTENSION. (Ilia
+    Alshanetsky)
 
 - SimpleXML:
   . Fixed bug GH-12171 (SimpleXML property-proxy equality ignores element
