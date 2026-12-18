@@ -185,6 +185,12 @@ PHP 8.7 UPGRADE NOTES
 3. Changes in SAPI modules
 ========================================
 
+- Apache2handler:
+  . apache_lookup_uri() now returns mtime in seconds, like
+    request_time, instead of microseconds. Its 64-bit fields are
+    returned as float on 32-bit builds when they do not fit in an
+    int.
+
 ========================================
 4. Deprecated Functionality
 ========================================
