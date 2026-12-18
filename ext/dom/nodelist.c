@@ -60,6 +60,15 @@ xmlNodePtr dom_nodelist_iter_start_first_child(xmlNodePtr nodep)
 	return nodep->children;
 }
 
+xmlNodePtr dom_nodelist_iter_next_child(xmlNodePtr basep, xmlNodePtr nodep)
+{
+	if (basep != NULL && basep->type == XML_ENTITY_REF_NODE) {
+		return NULL;
+	}
+
+	return nodep->next;
+}
+
 zend_long php_dom_get_nodelist_length(dom_object *obj)
 {
 	dom_nnodemap_object *objmap = (dom_nnodemap_object *) obj->ptr;
@@ -97,9 +106,9 @@ zend_long php_dom_get_nodelist_length(dom_object *obj)
 		xmlNodePtr curnode = dom_nodelist_iter_start_first_child(nodep);
 		if (curnode) {
 			count++;
-			while (curnode->next != NULL) {
+			while (dom_nodelist_iter_next_child(nodep, curnode) != NULL) {
 				count++;
-				curnode = curnode->next;
+				curnode = dom_nodelist_iter_next_child(nodep, curnode);
 			}
 		}
 	} else {
@@ -184,7 +193,7 @@ void php_dom_nodelist_get_item_into_zval(dom_nnodemap_object *objmap, zend_long 
 							}
 							while (count < relative_index && nodep != NULL) {
 								count++;
-								nodep = nodep->next;
+								nodep = dom_nodelist_iter_next_child(basep, nodep);
 							}
 							itemnode = nodep;
 						} else {

@@ -20,7 +20,6 @@ $decl = $ref->firstChild;
 
 $nodes = $ref->childNodes;
 $iter = $nodes->getIterator();
-$iter->next();
 $dom->removeChild($dom->doctype);
 unset($decl);
 

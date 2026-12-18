@@ -208,11 +208,11 @@ static void php_dom_iterator_move_forward(zend_object_iterator *iter) /* {{{ */
 						curnode = dom_fetch_first_iteration_item(objmap);
 						zend_ulong index = 0;
 						while (curnode != NULL && index++ < iterator->index) {
-							curnode = curnode->next;
+							curnode = dom_nodelist_iter_next_child(dom_object_get_node(objmap->baseobj), curnode);
 						}
 					} else {
 						curnode = (xmlNodePtr)((php_libxml_node_ptr *)intern->ptr)->node;
-						curnode = curnode->next;
+						curnode = dom_nodelist_iter_next_child(dom_object_get_node(objmap->baseobj), curnode);
 					}
 				} else {
 					/* The collection is live, we nav the tree from the base object if we cannot

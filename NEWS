@@ -17,6 +17,8 @@ PHP                                                                        NEWS
     the previous CurlShareHandle). (Yun Dou)
 
 - DOM:
+  . Fixed entity reference childNodes exposing following DTD declarations.
+    (Ilia Alshanetsky)
   . Fixed crash when reading a DTD attribute declaration through a doctype's
     childNodes. (Ilia Alshanetsky)
   . Fixed bug GH-26109 (Setting innerHTML on an element of a cloned
