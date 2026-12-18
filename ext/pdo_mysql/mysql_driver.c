@@ -178,6 +178,7 @@ static bool mysql_handle_preparer(pdo_dbh_t *dbh, zend_string *sql, pdo_stmt_t *
 	PDO_DBG_INF_FMT("sql=%.*s", (int) ZSTR_LEN(sql), ZSTR_VAL(sql));
 
 	S->H = H;
+	S->is_persistent = dbh->is_persistent;
 	stmt->driver_data = S;
 	stmt->methods = &mysql_stmt_methods;
 
