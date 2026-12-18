@@ -108,6 +108,14 @@ PHP 8.7 UPGRADE NOTES
     now emits a warning and leaves the setting unchanged. Previously such a
     value was appended to the Set-Cookie header verbatim, which let an
     application terminate one attribute and append further ones.
+  . A save handler whose create_sid() returns an empty string, or a string
+    starting with a NUL byte, now fails session creation. A warning names
+    the empty ID, session_start() and session_regenerate_id() then throw
+    an Error, and session_create_id() warns and returns false.
+    Previously the session became active under the empty ID and data was
+    read and written under that key. Other IDs a handler returns are
+    unchanged; the core does not impose the files handler's character set
+    on user or extension handlers.
 
 - Standard:
   . ini_get_all() now matches extension names case-insensitively using ASCII
