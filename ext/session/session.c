@@ -1832,7 +1832,8 @@ static zend_result php_session_abort(void) /* {{{ */
 static zend_result php_session_reset(void) /* {{{ */
 {
 	if (PS(session_status) == php_session_active
-		&& php_session_initialize() == SUCCESS) {
+		&& php_session_initialize() == SUCCESS
+		&& PS(session_status) == php_session_active) {
 		return SUCCESS;
 	}
 	return FAILURE;
@@ -2906,8 +2907,7 @@ PHP_FUNCTION(session_reset)
 	if (PS(session_status) != php_session_active) {
 		RETURN_FALSE;
 	}
-	php_session_reset();
-	RETURN_TRUE;
+	RETURN_BOOL(php_session_reset() == SUCCESS);
 }
 /* }}} */
 
