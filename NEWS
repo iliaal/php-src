@@ -199,6 +199,8 @@ PHP                                                                        NEWS
     byte). (dev-null-undefined)
 
 - PDO_SQLite:
+  . Fixed a second fatal error when a PDO SQLite aggregate callback bailed out
+    and shutdown re-invoked the finalizer. (Ilia Alshanetsky)
   . Fixed bug GH-24990 (Statement unusable after a failed execute()). (lazerg)
 
 - PGSQL:
