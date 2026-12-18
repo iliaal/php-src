@@ -151,15 +151,24 @@ ZEND_API void zend_autoload_clean_class_loaders(void)
 {
 	if (zend_class_autoload_functions) {
 		/* Don't destroy the hash table, as we might be iterating over it right now. */
-		zend_hash_clean(zend_class_autoload_functions);
+		HashPosition pos = 0;
+		while (zend_hash_num_elements(zend_class_autoload_functions) > 0) {
+			pos = zend_hash_get_current_pos_ex(zend_class_autoload_functions, pos);
+			if (pos >= zend_class_autoload_functions->nNumUsed) {
+				pos = 0;
+				continue;
+			}
+			zend_hash_del_bucket(zend_class_autoload_functions, &zend_class_autoload_functions->arData[pos]);
+		}
 	}
 }
 
 void zend_autoload_shutdown(void)
 {
-	if (zend_class_autoload_functions) {
-		zend_hash_destroy(zend_class_autoload_functions);
-		FREE_HASHTABLE(zend_class_autoload_functions);
+	while (zend_class_autoload_functions) {
+		HashTable *autoload_functions = zend_class_autoload_functions;
 		zend_class_autoload_functions = NULL;
+		zend_hash_destroy(autoload_functions);
+		FREE_HASHTABLE(autoload_functions);
 	}
 }
