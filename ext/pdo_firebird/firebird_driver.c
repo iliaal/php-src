@@ -260,6 +260,33 @@ static FbTokenType php_firebird_get_token(const char** begin, const char* end)
 			ret = ttOther;
 		break;
 
+	case 'q':
+	case 'Q':
+		if (p + 1 < end && *p == '\'') {
+			char close;
+			p++;
+			switch (*p++) {
+				case '(': close = ')'; break;
+				case '[': close = ']'; break;
+				case '{': close = '}'; break;
+				case '<': close = '>'; break;
+				default: close = p[-1]; break;
+			}
+			while (p < end) {
+				if (*p == close && p + 1 < end && p[1] == '\'') {
+					p += 2;
+					ret = ttString;
+					break;
+				}
+				p++;
+			}
+			if (ret == ttString) {
+				break;
+			}
+			p = *begin + 1;
+		}
+		ZEND_FALLTHROUGH;
+
 	default:
 		if (php_firebird_classes(c) & CHR_DIGIT)
 		{
