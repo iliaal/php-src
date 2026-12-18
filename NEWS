@@ -154,6 +154,8 @@ PHP                                                                        NEWS
     unbinds the property). (Lazizbek Ergashev)
 
 - SAPI:
+  . Fixed Apache2handler truncating a single output write of 2 GiB or
+    more. (Ilia Alshanetsky)
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
 
