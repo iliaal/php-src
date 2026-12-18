@@ -48,6 +48,7 @@
 
 static int fpm_conf_load_ini_file(char *filename);
 static char *fpm_conf_set_integer(zval *value, void **config, intptr_t offset);
+static char *fpm_conf_set_signed_integer(zval *value, void **config, intptr_t offset);
 #if 0 /* not used for now */
 static char *fpm_conf_set_long(zval *value, void **config, intptr_t offset);
 #endif
@@ -98,7 +99,7 @@ static const struct ini_value_parser_s ini_fpm_global_options[] = {
 	{ "emergency_restart_interval",  &fpm_conf_set_time,            GO(emergency_restart_interval) },
 	{ "process_control_timeout",     &fpm_conf_set_time,            GO(process_control_timeout) },
 	{ "process.max",                 &fpm_conf_set_integer,         GO(process_max) },
-	{ "process.priority",            &fpm_conf_set_integer,         GO(process_priority) },
+	{ "process.priority",            &fpm_conf_set_signed_integer,  GO(process_priority) },
 	{ "daemonize",                   &fpm_conf_set_boolean,         GO(daemonize) },
 	{ "rlimit_files",                &fpm_conf_set_integer,         GO(rlimit_files) },
 	{ "rlimit_core",                 &fpm_conf_set_rlimit_core,     GO(rlimit_core) },
@@ -117,7 +118,7 @@ static const struct ini_value_parser_s ini_fpm_pool_options[] = {
 	{ "user",                      &fpm_conf_set_string,      WPO(user) },
 	{ "group",                     &fpm_conf_set_string,      WPO(group) },
 	{ "listen",                    &fpm_conf_set_string,      WPO(listen_address) },
-	{ "listen.backlog",            &fpm_conf_set_integer,     WPO(listen_backlog) },
+	{ "listen.backlog",            &fpm_conf_set_signed_integer, WPO(listen_backlog) },
 #ifdef HAVE_FPM_ACL
 	{ "listen.acl_users",          &fpm_conf_set_string,      WPO(listen_acl_users) },
 	{ "listen.acl_groups",         &fpm_conf_set_string,      WPO(listen_acl_groups) },
@@ -127,9 +128,9 @@ static const struct ini_value_parser_s ini_fpm_pool_options[] = {
 	{ "listen.mode",               &fpm_conf_set_string,      WPO(listen_mode) },
 	{ "listen.allowed_clients",    &fpm_conf_set_string,      WPO(listen_allowed_clients) },
 #ifdef SO_SETFIB
-	{ "listen.setfib",             &fpm_conf_set_integer,     WPO(listen_setfib) },
+	{ "listen.setfib",             &fpm_conf_set_signed_integer, WPO(listen_setfib) },
 #endif
-	{ "process.priority",          &fpm_conf_set_integer,     WPO(process_priority) },
+	{ "process.priority",          &fpm_conf_set_signed_integer, WPO(process_priority) },
 	{ "process.dumpable",          &fpm_conf_set_boolean,     WPO(process_dumpable) },
 	{ "pm",                        &fpm_conf_set_pm,          WPO(pm) },
 	{ "pm.max_children",           &fpm_conf_set_integer,     WPO(pm_max_children) },
@@ -264,22 +265,47 @@ static char *fpm_conf_set_string(zval *value, void **config, intptr_t offset) /*
 }
 /* }}} */
 
-static char *fpm_conf_set_integer(zval *value, void **config, intptr_t offset) /* {{{ */
+static char *fpm_conf_set_integer_ex(zval *value, void **config, intptr_t offset, bool allow_negative)
 {
 	char *val = Z_STRVAL_P(value);
-	char *p;
+	char *p = val;
+	char *error = allow_negative
+		? "is not a valid number"
+		: "is not a valid number (greater or equal than zero)";
+	long long parsed;
 
-	/* we don't use strtol because we don't want to allow negative values */
-	for (p = val; *p; p++) {
-		if (p == val && *p == '-') continue;
+	if (*p == '-') {
+		if (!allow_negative) {
+			return error;
+		}
+		p++;
+	}
+	if (!*p) {
+		return error;
+	}
+	for (; *p; p++) {
 		if (*p < '0' || *p > '9') {
-			return "is not a valid number (greater or equal than zero)";
+			return error;
 		}
 	}
-	* (int *) ((char *) *config + offset) = atoi(val);
+	errno = 0;
+	parsed = strtoll(val, NULL, 10);
+	if (errno == ERANGE || parsed < INT_MIN || parsed > INT_MAX) {
+		return error;
+	}
+	* (int *) ((char *) *config + offset) = (int) parsed;
 	return NULL;
 }
-/* }}} */
+
+static char *fpm_conf_set_integer(zval *value, void **config, intptr_t offset)
+{
+	return fpm_conf_set_integer_ex(value, config, offset, false);
+}
+
+static char *fpm_conf_set_signed_integer(zval *value, void **config, intptr_t offset)
+{
+	return fpm_conf_set_integer_ex(value, config, offset, true);
+}
 
 #if 0 /* not used for now */
 static char *fpm_conf_set_long(zval *value, void **config, intptr_t offset) /* {{{ */
