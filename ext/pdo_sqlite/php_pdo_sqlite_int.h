@@ -50,6 +50,7 @@ typedef struct {
 	struct pdo_sqlite_collation *collations;
 	zend_fcall_info_cache authorizer_fcc;
 	enum pdo_sqlite_transaction_mode transaction_mode;
+	unsigned in_authorizer;
 } pdo_sqlite_db_handle;
 
 typedef struct {
@@ -73,6 +74,8 @@ extern int _pdo_sqlite_error_code(pdo_dbh_t *dbh, pdo_stmt_t *stmt, int errcode,
 	_pdo_sqlite_error_code((s)->dbh, (s), (code), sqlite3_errstr(code), __FILE__, __LINE__)
 
 extern const struct pdo_stmt_methods sqlite_stmt_methods;
+
+bool pdo_sqlite_check_authorizer(pdo_sqlite_db_handle *H);
 
 enum {
 	PDO_SQLITE_ATTR_OPEN_FLAGS = PDO_ATTR_DRIVER_SPECIFIC,
