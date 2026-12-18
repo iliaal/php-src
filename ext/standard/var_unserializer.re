@@ -474,7 +474,7 @@ static inline size_t parse_uiv(const unsigned char *p)
 
 static int php_var_unserialize_internal(UNSERIALIZE_PARAMETER);
 
-static zend_always_inline int process_nested_array_data(UNSERIALIZE_PARAMETER, HashTable *ht, zend_long elements)
+static zend_always_inline int unserialize_enter_nested(php_unserialize_data_t *var_hash)
 {
 	if (var_hash) {
 		if ((*var_hash)->max_depth > 0 && (*var_hash)->cur_depth >= (*var_hash)->max_depth) {
@@ -486,6 +486,14 @@ static zend_always_inline int process_nested_array_data(UNSERIALIZE_PARAMETER, H
 			return 0;
 		}
 		(*var_hash)->cur_depth++;
+	}
+	return 1;
+}
+
+static zend_always_inline int process_nested_array_data(UNSERIALIZE_PARAMETER, HashTable *ht, zend_long elements)
+{
+	if (!unserialize_enter_nested(var_hash)) {
+		return 0;
 	}
 
 	while (elements-- > 0) {
@@ -603,16 +611,8 @@ static zend_always_inline bool is_incomplete_class_reserved_member(const zend_st
 
 static zend_always_inline int process_nested_object_data(UNSERIALIZE_PARAMETER, HashTable *ht, zend_long elements, zend_object *obj)
 {
-	if (var_hash) {
-		if ((*var_hash)->max_depth > 0 && (*var_hash)->cur_depth >= (*var_hash)->max_depth) {
-			php_error_docref(NULL, E_WARNING,
-				"Maximum depth of " ZEND_LONG_FMT " exceeded. "
-				"The depth limit can be changed using the max_depth unserialize() option "
-				"or the unserialize_max_depth ini setting",
-				(*var_hash)->max_depth);
-			return 0;
-		}
-		(*var_hash)->cur_depth++;
+	if (!unserialize_enter_nested(var_hash)) {
+		return 0;
 	}
 
 	while (elements-- > 0) {
@@ -825,8 +825,17 @@ static inline int object_custom(UNSERIALIZE_PARAMETER, zend_class_entry *ce, boo
 			return 0;
 		}
 		object_init_ex(rval, ce);
-	} else if (ce->unserialize(rval, ce, (const unsigned char*)*p, datalen, (zend_unserialize_data *)var_hash) != SUCCESS) {
-		return 0;
+	} else {
+		if (!unserialize_enter_nested(var_hash)) {
+			return 0;
+		}
+		zend_result result = ce->unserialize(rval, ce, (const unsigned char*)*p, datalen, (zend_unserialize_data *)var_hash);
+		if (var_hash) {
+			(*var_hash)->cur_depth--;
+		}
+		if (result != SUCCESS) {
+			return 0;
+		}
 	}
 
 	if (ZEND_HAS_OOM()) {

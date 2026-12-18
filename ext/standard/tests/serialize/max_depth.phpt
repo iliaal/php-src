@@ -70,10 +70,11 @@ class Test implements Serializable {
         return '';
     }
     public function unserialize($str) {
-        // Should fail, due to combined nesting level
-        var_dump(unserialize(create_nested_data(129, 'a:1:{i:0;', '}')));
-        // Should succeed, below combined nesting level
-        var_dump(unserialize(create_nested_data(128, 'a:1:{i:0;', '}')) !== false);
+        // Should fail, due to combined nesting level. The enclosing 128
+        // arrays and the C: payload itself take 129 of the 256 levels.
+        var_dump(unserialize(create_nested_data(128, 'a:1:{i:0;', '}')));
+        // Should succeed, at the combined nesting level
+        var_dump(unserialize(create_nested_data(127, 'a:1:{i:0;', '}')) !== false);
     }
 }
 echo "Nested unserialize combined depth limit:\n";
@@ -144,7 +145,7 @@ Nested unserialize combined depth limit:
 
 Warning: unserialize(): Maximum depth of 256 exceeded. The depth limit can be changed using the max_depth unserialize() option or the unserialize_max_depth ini setting in %s on line %d
 
-Warning: unserialize(): Error at offset 1157 of 1294 bytes in %s on line %d
+Warning: unserialize(): Error at offset 1148 of 1284 bytes in %s on line %d
 bool(false)
 bool(true)
 bool(true)
