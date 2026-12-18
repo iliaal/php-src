@@ -53,6 +53,12 @@ PHP                                                                        NEWS
   . Fixed bug GH-26205 (Out-of-bounds read in FPM access.format when a
     %{...} placeholder is unterminated). (Woody)
 
+- GD:
+  . Fixed imagecopymerge() and imagecopymergegray() storing out-of-range
+    palette colours for percentages outside 0 to 100, and imagecopymerge()
+    ignoring the percentage when merging an image with itself.
+    (Ilia Alshanetsky)
+
 - Intl:
   . Fixed stale global intl error code and message in grapheme and Locale
     functions (GH-26146). (ChrisAbner)
