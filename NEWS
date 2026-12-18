@@ -54,6 +54,11 @@ PHP                                                                        NEWS
   . Fixed bug GH-26205 (Out-of-bounds read in FPM access.format when a
     %{...} placeholder is unterminated). (Woody)
 
+- GD:
+  . Fixed imagefill() filling only right and down from the seed in images
+    narrower than four pixels, crossing the clipping rectangle, and
+    dropping segments when its scanline stack filled up. (Ilia Alshanetsky)
+
 - Intl:
   . Fixed stale global intl error code and message in grapheme and Locale
     functions (GH-26146). (ChrisAbner)

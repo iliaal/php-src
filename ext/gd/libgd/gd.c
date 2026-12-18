@@ -1988,8 +1988,15 @@ struct seg {int y, xl, xr, dy;};
 /* max depth of stack */
 #define FILL_MAX ((int)(im->sy*im->sx)/4)
 #define FILL_PUSH(Y, XL, XR, DY) \
-    if (sp<stack+FILL_MAX && Y+(DY)>=0 && Y+(DY)<wy2) \
-    {sp->y = Y; sp->xl = XL; sp->xr = XR; sp->dy = DY; sp++;}
+    if (Y+(DY)>=0 && Y+(DY)<wy2) { \
+        if (sp == stack + stack_size) { \
+            size_t fill_used = sp - stack; \
+            stack_size = stack_size ? stack_size * 2 : 16; \
+            stack = erealloc(stack, stack_size * sizeof(struct seg)); \
+            sp = stack + fill_used; \
+        } \
+        sp->y = Y; sp->xl = XL; sp->xr = XR; sp->dy = DY; sp++; \
+    }
 
 #define FILL_POP(Y, XL, XR, DY) \
     {sp--; Y = sp->y+(DY = sp->dy); XL = sp->xl; XR = sp->xr;}
@@ -2000,7 +2007,7 @@ void gdImageFill(gdImagePtr im, int x, int y, int nc)
 {
 	int l, x1, x2, dy;
 	int oc;   /* old pixel value */
-	int wx2,wy2;
+	int wy2;
 
 	int alphablending_bak;
 
@@ -2008,8 +2015,12 @@ void gdImageFill(gdImagePtr im, int x, int y, int nc)
 	/* struct seg stack[FILL_MAX],*sp = stack; */
 	struct seg *stack = NULL;
 	struct seg *sp;
+	size_t stack_size;
 
 	if (!im->trueColor && nc > (im->colorsTotal -1)) {
+		return;
+	}
+	if (!gdImageBoundsSafe(im, x, y)) {
 		return;
 	}
 
@@ -2022,9 +2033,9 @@ void gdImageFill(gdImagePtr im, int x, int y, int nc)
 		return;
 	}
 
-	wx2=im->sx;wy2=im->sy;
+	wy2=im->sy;
 	oc = gdImageGetPixel(im, x, y);
-	if (oc==nc || x<0 || x>wx2 || y<0 || y>wy2) {
+	if (oc==nc) {
 		im->alphaBlendingFlag = alphablending_bak;
 		return;
 	}
@@ -2033,21 +2044,48 @@ void gdImageFill(gdImagePtr im, int x, int y, int nc)
 	 * small images
 	 */
 	if (im->sx < 4) {
-		int ix = x, iy = y, c;
-		do {
-			do {
-				c = gdImageGetPixel(im, ix, iy);
-				if (c != oc) {
-					goto done;
+		size_t count = (size_t) im->sx * im->sy;
+		char *visited;
+		int *points;
+		size_t used = 0;
+
+		visited = ecalloc(count, sizeof(char));
+		points = safe_emalloc(count, sizeof(int), 0);
+		points[used++] = y * im->sx + x;
+		visited[y * im->sx + x] = 1;
+		while (used > 0) {
+			int point = points[--used];
+			int ix = point % im->sx;
+			int iy = point / im->sx;
+			int i;
+			static const int dx[4] = {-1, 1, 0, 0};
+			static const int dy[4] = {0, 0, -1, 1};
+
+			for (i = 0; i < 4; i++) {
+				int nx = ix + dx[i];
+				int ny = iy + dy[i];
+
+				if (gdImageBoundsSafe(im, nx, ny) && !visited[ny * im->sx + nx] && gdImageGetPixel(im, nx, ny) == oc) {
+					visited[ny * im->sx + nx] = 1;
+					points[used++] = ny * im->sx + nx;
 				}
-				gdImageSetPixel(im, ix, iy, nc);
-			} while(ix++ < (im->sx -1));
-			ix = x;
-		} while(iy++ < (im->sy -1));
+			}
+		}
+		for (y = 0; y < im->sy; y++) {
+			for (x = 0; x < im->sx; x++) {
+				if (visited[y * im->sx + x]) {
+					gdImageSetPixel(im, x, y, nc);
+				}
+			}
+		}
+		efree(points);
+		efree(visited);
 		goto done;
 	}
 
-	stack = (struct seg *)safe_emalloc(sizeof(struct seg), ((int)(im->sy*im->sx)/4), 1);
+	char *visited = nc < 0 ? ecalloc((size_t) im->sx * im->sy, sizeof(char)) : NULL;
+	stack_size = FILL_MAX;
+	stack = safe_emalloc(sizeof(struct seg), stack_size, 1);
 	sp = stack;
 
 	/* required! */
@@ -2057,7 +2095,10 @@ void gdImageFill(gdImagePtr im, int x, int y, int nc)
 	while (sp>stack) {
 		FILL_POP(y, x1, x2, dy);
 
-		for (x=x1; x>=0 && gdImageGetPixel(im,x, y)==oc; x--) {
+		for (x=x1; gdImageBoundsSafe(im, x, y) && !(visited && visited[y * im->sx + x]) && gdImageGetPixel(im,x, y)==oc; x--) {
+			if (visited) {
+				visited[y * im->sx + x] = 1;
+			}
 			gdImageSetPixel(im,x, y, nc);
 		}
 		if (x>=x1) {
@@ -2071,7 +2112,10 @@ void gdImageFill(gdImagePtr im, int x, int y, int nc)
 		}
 		x = x1+1;
 		do {
-			for (; x<=wx2 && gdImageGetPixel(im,x, y)==oc; x++) {
+			for (; gdImageBoundsSafe(im, x, y) && !(visited && visited[y * im->sx + x]) && gdImageGetPixel(im,x, y)==oc; x++) {
+				if (visited) {
+					visited[y * im->sx + x] = 1;
+				}
 				gdImageSetPixel(im, x, y, nc);
 			}
 			FILL_PUSH(y, l, x-1, dy);
@@ -2080,12 +2124,13 @@ void gdImageFill(gdImagePtr im, int x, int y, int nc)
 				FILL_PUSH(y, x2+1, x-1, -dy);
 			}
 skip:
-			for (x++; x<=x2 && (gdImageGetPixel(im, x, y)!=oc); x++);
+			for (x++; x<=x2 && !(gdImageBoundsSafe(im, x, y) && !(visited && visited[y * im->sx + x]) && gdImageGetPixel(im, x, y)==oc); x++);
 
 			l = x;
 		} while (x<=x2);
 	}
 
+	efree(visited);
 	efree(stack);
 
 done:
@@ -2096,17 +2141,18 @@ static void _gdImageFillTiled(gdImagePtr im, int x, int y, int nc)
 {
 	int i, l, x1, x2, dy;
 	int oc;   /* old pixel value */
-	int wx2,wy2;
+	int wy2;
 	/* stack of filled segments */
 	struct seg *stack;
 	struct seg *sp;
+	size_t stack_size;
 	char **pts;
 
 	if (!im->tile) {
 		return;
 	}
 
-	wx2=im->sx;wy2=im->sy;
+	wy2=im->sy;
 
 	nc =  gdImageTileGet(im,x,y);
 
@@ -2115,7 +2161,8 @@ static void _gdImageFillTiled(gdImagePtr im, int x, int y, int nc)
 		pts[i] = (char *) ecalloc(im->sx + 1, sizeof(char));
 	}
 
-	stack = (struct seg *)safe_emalloc(sizeof(struct seg), ((int)(im->sy*im->sx)/4), 1);
+	stack_size = FILL_MAX;
+	stack = safe_emalloc(sizeof(struct seg), stack_size, 1);
 	sp = stack;
 
 	oc = gdImageGetPixel(im, x, y);
@@ -2126,7 +2173,7 @@ static void _gdImageFillTiled(gdImagePtr im, int x, int y, int nc)
  	FILL_PUSH(y+1, x, x, -1);
 	while (sp>stack) {
 		FILL_POP(y, x1, x2, dy);
-		for (x=x1; x>=0 && (!pts[y][x] && gdImageGetPixel(im,x,y)==oc); x--) {
+		for (x=x1; gdImageBoundsSafe(im, x, y) && (!pts[y][x] && gdImageGetPixel(im,x,y)==oc); x--) {
 			nc = gdImageTileGet(im,x,y);
 			pts[y][x] = 1;
 			gdImageSetPixel(im,x, y, nc);
@@ -2142,7 +2189,7 @@ static void _gdImageFillTiled(gdImagePtr im, int x, int y, int nc)
 		}
 		x = x1+1;
 		do {
-			for(; x<wx2 && (!pts[y][x] && gdImageGetPixel(im,x, y)==oc); x++) {
+			for(; gdImageBoundsSafe(im, x, y) && (!pts[y][x] && gdImageGetPixel(im,x, y)==oc); x++) {
 				nc = gdImageTileGet(im,x,y);
 				pts[y][x] = 1;
 				gdImageSetPixel(im, x, y, nc);
@@ -2153,7 +2200,7 @@ static void _gdImageFillTiled(gdImagePtr im, int x, int y, int nc)
 				FILL_PUSH(y, x2+1, x-1, -dy);
 			}
 skip:
-			for(x++; x<=x2 && (pts[y][x] || gdImageGetPixel(im,x, y)!=oc); x++);
+			for(x++; x<=x2 && !(gdImageBoundsSafe(im, x, y) && !pts[y][x] && gdImageGetPixel(im,x, y)==oc); x++);
 			l = x;
 		} while (x<=x2);
 	}
