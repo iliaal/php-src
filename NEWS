@@ -44,6 +44,9 @@ PHP                                                                        NEWS
 - FPM:
   . Use recommended TYPE, HELP order for OpenMetrics metadata.
     (Marcel Hernandez)
+  . Directives after an include in the FPM configuration now stay in the
+    including section instead of the last section of the included file.
+    (Ilia Alshanetsky)
 
 - FTP:
   . Improved performance of downloads in FTP_ASCII mode by writing each
