@@ -11,5 +11,4 @@ try {
 }
 ?>
 --EXPECT--
-foo
 ArgumentCountError: str_rot13() expects exactly 1 argument, 2 given

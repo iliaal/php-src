@@ -966,12 +966,18 @@ static inline php_output_handler_status_t php_output_handler_op(php_output_handl
 			/* ob_mode */
 			ZVAL_LONG(&ob_args[1], (zend_long) context->op);
 
+			bool had_exception = EG(exception) != NULL;
+
 			zend_call_known_fcc_ex(handler->func.user_fcc, &retval, 2, ob_args, NULL, zend_fci_consumed_arg(0));
 
 			zval_ptr_dtor(&ob_args[0]);
 			zval_ptr_dtor(&ob_args[1]);
 
-			if (Z_TYPE(retval) != IS_UNDEF) {
+			if (!had_exception && EG(exception)) {
+				handler->flags &= ~PHP_OUTPUT_HANDLER_PRODUCED_OUTPUT;
+				handler->flags |= PHP_OUTPUT_HANDLER_DISABLED;
+				status = PHP_OUTPUT_HANDLER_NO_DATA;
+			} else if (Z_TYPE(retval) != IS_UNDEF) {
 				if (handler->flags & PHP_OUTPUT_HANDLER_PRODUCED_OUTPUT) {
 					// Make sure that we don't get lost in the current output buffer
 					// by disabling it
