@@ -93,6 +93,8 @@ PHP                                                                        NEWS
     dropped). (merrillh, Ilia Alshanetsky)
 
 - Opcache:
+  . Fixed wrong results when the optimizer reused the range of a value
+    that could overflow for a cast to int. (Ilia Alshanetsky)
   . Fixed bug GH-25926 (Cross-request UAF read in opcache_get_configuration()
     via dangling JIT_G(options) after runtime ini_set('opcache.jit')).
     (David Carlier)
