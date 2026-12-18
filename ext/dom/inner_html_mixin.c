@@ -347,7 +347,7 @@ zend_result dom_element_inner_html_write(dom_object *obj, zval *newval)
 {
 	DOM_PROP_NODE(xmlNodePtr, context_node, obj);
 
-	bool is_template = php_dom_ns_is_fast(context_node, php_dom_ns_is_html_magic_token) && xmlStrEqual(context_node->name, BAD_CAST "template");
+	bool is_template = context_node->doc->type == XML_HTML_DOCUMENT_NODE && php_dom_ns_is_fast(context_node, php_dom_ns_is_html_magic_token) && xmlStrEqual(context_node->name, BAD_CAST "template");
 	xmlNodePtr fragment;
 	if (context_node->doc->type == XML_DOCUMENT_NODE) {
 		fragment = dom_xml_fragment_parsing_algorithm(obj, context_node, Z_STR_P(newval));
