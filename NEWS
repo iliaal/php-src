@@ -154,6 +154,9 @@ PHP                                                                        NEWS
     unbinds the property). (Lazizbek Ergashev)
 
 - SAPI:
+  . Fixed php-cgi on Windows overflowing a stack buffer when respawning
+    children with a command line of 2048 or more characters.
+    (Ilia Alshanetsky)
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
 
