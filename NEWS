@@ -3,6 +3,8 @@ PHP                                                                        NEWS
 ?? ??? ????, PHP 8.6.2
 
 - Core:
+  . Fixed a crash when partial application reused a cached signature
+    between a function and a closure wrapping it. (Ilia Alshanetsky)
   . Fixed crash on memory limit error before a function saved its current
     opline. (Jorg Sowa)
   . Fixed bug GH-24777 (cached chunks are not reused for large allocations).
