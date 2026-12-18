@@ -497,7 +497,7 @@ static zend_result php_session_initialize(void) /* {{{ */
 		}
 	}
 
-	if (php_session_reset_id() == FAILURE) {
+	if (!PS(in_rfc1867_update) && php_session_reset_id() == FAILURE) {
 		php_session_abort();
 		return FAILURE;
 	}
