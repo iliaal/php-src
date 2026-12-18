@@ -120,6 +120,8 @@ static zend_long dblib_handle_doer(pdo_dbh_t *dbh, const zend_string *sql)
 {
 	pdo_dblib_db_handle *H = (pdo_dblib_db_handle *)dbh->driver_data;
 	RETCODE ret, resret;
+	zend_long count = -1;
+	bool first = true;
 
 	dbsetuserdata(H->link, (BYTE*)&H->err);
 
@@ -128,28 +130,36 @@ static zend_long dblib_handle_doer(pdo_dbh_t *dbh, const zend_string *sql)
 	}
 
 	if (FAIL == dbsqlexec(H->link)) {
+		goto fail;
+	}
+
+	while ((resret = dbresults(H->link)) != NO_MORE_RESULTS) {
+		if (resret == FAIL) {
+			goto fail;
+		}
+
+		while ((ret = dbnextrow(H->link)) != NO_MORE_ROWS) {
+			if (ret == FAIL) {
+				goto fail;
+			}
+		}
+
+		if (first) {
+			count = DBCOUNT(H->link);
+			first = false;
+		}
+	}
+
+	if (strcmp(dbh->error_code, "00000") != 0) {
 		return -1;
 	}
 
-	resret = dbresults(H->link);
+	return count;
 
-	if (resret == FAIL) {
-		return -1;
-	}
-
-	ret = dbnextrow(H->link);
-	if (ret == FAIL) {
-		return -1;
-	}
-
-	if (dbnumcols(H->link) <= 0) {
-		return DBCOUNT(H->link);
-	}
-
-	/* throw away any rows it might have returned */
-	dbcanquery(H->link);
-
-	return DBCOUNT(H->link);
+fail:
+	dbsetuserdata(H->link, NULL);
+	dbcancel(H->link);
+	return -1;
 }
 
 static zend_string* dblib_handle_quoter(pdo_dbh_t *dbh, const zend_string *unquoted, enum pdo_param_type paramtype)
