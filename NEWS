@@ -237,6 +237,9 @@ PHP                                                                        NEWS
     by return-value validation errors. (Ilia Alshanetsky)
   . Fixed calling SessionHandler::open() twice without an intervening
     close() when re-initializing an active session. (Ilia Alshanetsky)
+  . Fixed the files session handler using another session's file, or freed
+    handler data, when an error handler ran during an open warning. (Ilia
+    Alshanetsky)
 
 - SimpleXML:
   . Fixed bug GH-12171 (SimpleXML property-proxy equality ignores element

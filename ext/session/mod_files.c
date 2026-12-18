@@ -146,7 +146,7 @@ static void ps_files_close(ps_files *data)
 	}
 }
 
-static void ps_files_open(ps_files *data, /* const */ zend_string *key)
+static zend_result ps_files_open(ps_files *data, /* const */ zend_string *key)
 {
 	char buf[MAXPATHLEN];
 #ifndef PHP_WIN32
@@ -164,12 +164,12 @@ static void ps_files_open(ps_files *data, /* const */ zend_string *key)
 
 		if (php_session_valid_key_ex(key) == FAILURE) {
 			php_error_docref(NULL, E_WARNING, "Session ID is too long or contains illegal characters. Only the A-Z, a-z, 0-9, \"-\", and \",\" characters are allowed");
-			return;
+			return FAILURE;
 		}
 
 		if (!ps_files_path_create(buf, sizeof(buf), data, key)) {
 			php_error_docref(NULL, E_WARNING, "Failed to create session data file path. Too short session ID, invalid save_path or path length exceeds %d characters", MAXPATHLEN);
-			return;
+			return FAILURE;
 		}
 
 		data->last_key = zend_string_copy(key);
@@ -195,7 +195,7 @@ static void ps_files_open(ps_files *data, /* const */ zend_string *key)
 				close(data->fd);
 				data->fd = -1;
 				php_error_docref(NULL, E_WARNING, "Session data file is not created by your uid");
-				return;
+				return FAILURE;
 			}
 #endif
 			do {
@@ -207,13 +207,20 @@ static void ps_files_open(ps_files *data, /* const */ zend_string *key)
 #  define FD_CLOEXEC 1
 # endif
 			if (fcntl(data->fd, F_SETFD, FD_CLOEXEC)) {
-				php_error_docref(NULL, E_WARNING, "fcntl(%d, F_SETFD, FD_CLOEXEC) failed: %s (%d)", data->fd, strerror(errno), errno);
+				int fd = data->fd;
+				int err = errno;
+				close(data->fd);
+				data->fd = -1;
+				php_error_docref(NULL, E_WARNING, "fcntl(%d, F_SETFD, FD_CLOEXEC) failed: %s (%d)", fd, strerror(err), err);
+				return FAILURE;
 			}
 #endif
 		} else {
 			php_error_docref(NULL, E_WARNING, "open(%s, O_RDWR) failed: %s (%d)", buf, strerror(errno), errno);
+			return FAILURE;
 		}
 	}
+	return SUCCESS;
 }
 
 static zend_result ps_files_write(ps_files *data, zend_string *key, zend_string *val)
@@ -223,8 +230,7 @@ static zend_result ps_files_write(ps_files *data, zend_string *key, zend_string 
 	/* PS(id) may be changed by calling session_regenerate_id().
 	   Re-initialization should be tried here. ps_files_open() checks
 	   data->last_key and reopen when it is needed. */
-	ps_files_open(data, key);
-	if (data->fd < 0) {
+	if (ps_files_open(data, key) == FAILURE) {
 		return FAILURE;
 	}
 
@@ -483,8 +489,7 @@ PS_READ_FUNC(files)
 	zend_stat_t sbuf = {0};
 	PS_FILES_DATA;
 
-	ps_files_open(data, key);
-	if (data->fd < 0) {
+	if (ps_files_open(data, key) == FAILURE) {
 		return FAILURE;
 	}
 
