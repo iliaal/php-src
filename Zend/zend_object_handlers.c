@@ -1647,10 +1647,10 @@ ZEND_API void zend_std_unset_property(zend_object *zobj, zend_string *name, void
 			zval tmp;
 			ZVAL_COPY_VALUE(&tmp, slot);
 			ZVAL_UNDEF(slot);
-			zval_ptr_dtor(&tmp);
 			if (zobj->properties) {
 				HT_FLAGS(zobj->properties) |= HASH_FLAG_HAS_EMPTY_IND;
 			}
+			zval_ptr_dtor(&tmp);
 			return;
 		}
 		if (UNEXPECTED(Z_PROP_FLAG_P(slot) & IS_PROP_UNINIT)) {
