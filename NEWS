@@ -17,6 +17,8 @@ PHP                                                                        NEWS
     the previous CurlShareHandle). (Yun Dou)
 
 - DOM:
+  . Fixed crash when reading DOMEntity::$systemId for a recover-parsed
+    unparsed entity without a system identifier. (Ilia Alshanetsky)
   . Fixed crash when reading a DTD attribute declaration through a doctype's
     childNodes. (Ilia Alshanetsky)
   . Fixed bug GH-26109 (Setting innerHTML on an element of a cloned
