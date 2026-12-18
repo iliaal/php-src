@@ -48,6 +48,8 @@ PHP                                                                        NEWS
     percent-encoded byte from 0xA0 to 0xFF. (trestoncuzzort)
 
 - FPM:
+  . Fixed rlimit_core = 0 being ignored in the master and in pool
+    children. (Ilia Alshanetsky)
   . Fixed bug GH-26069 (getenv() does not find FastCGI params with
     3-character names). (Harp404)
   . Fixed bug GH-26205 (Out-of-bounds read in FPM access.format when a
