@@ -243,6 +243,9 @@ PHP                                                                        NEWS
     names). (Ilia Alshanetsky)
 
 - SOAP:
+  . The WSDL disk cache now refuses entries the process doesn't own,
+    symlinks, and files other users can write, on POSIX systems.
+    (Ilia Alshanetsky)
   . Fixed the SOAP client accepting a response body shorter than its
     Content-Length and reusing the connection. (Ilia Alshanetsky)
   . Fixed bug GH-24315 (Harden SoapClient cross-origin redirect handling).
