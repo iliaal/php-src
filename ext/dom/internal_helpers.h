@@ -84,6 +84,13 @@ static zend_always_inline void dom_mark_ids_modified(php_libxml_ref_obj *doc_ptr
 	dom_mark_document_cache_as_modified_since_parsing(doc_ptr);
 }
 
+static zend_always_inline void dom_invalidate_node_list_cache_for_attribute(php_libxml_ref_obj *doc_ptr, const xmlAttr *attr)
+{
+	if (attr->ns == NULL && xmlStrEqual(attr->name, BAD_CAST "class")) {
+		php_libxml_invalidate_node_list_cache(doc_ptr);
+	}
+}
+
 static zend_always_inline bool dom_is_document_cache_modified_since_parsing(php_libxml_ref_obj *doc_ptr)
 {
 	return !doc_ptr || doc_ptr->cache_tag.modification_nr > dom_minimum_modification_nr_since_parsing(doc_ptr);

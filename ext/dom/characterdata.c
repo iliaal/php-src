@@ -23,6 +23,7 @@
 #if defined(HAVE_LIBXML) && defined(HAVE_DOM)
 #include "php_dom.h"
 #include "dom_properties.h"
+#include "internal_helpers.h"
 
 /*
 * class DOMCharacterData extends DOMNode
@@ -30,6 +31,14 @@
 * URL: https://www.w3.org/TR/2003/WD-DOM-Level-3-Core-20030226/DOM3-Core.html#core-ID-FF21A306
 * Since:
 */
+
+static void dom_characterdata_will_change(dom_object *obj, xmlNodePtr nodep)
+{
+	if (nodep->parent != NULL && nodep->parent->type == XML_ATTRIBUTE_NODE) {
+		dom_mark_ids_modified(obj->document);
+		dom_invalidate_node_list_cache_for_attribute(obj->document, (xmlAttrPtr) nodep->parent);
+	}
+}
 
 /* For some peculiar reason, many of these methods operate on unsigned numbers.
  * Unfortunately, "old DOM" doesn't, so we have to conditionally convert...
@@ -69,6 +78,7 @@ zend_result dom_characterdata_data_write(dom_object *obj, zval *newval)
 	ZEND_ASSERT(Z_TYPE_P(newval) == IS_STRING);
 	zend_string *str = Z_STR_P(newval);
 
+	dom_characterdata_will_change(obj, nodep);
 	xmlNodeSetContentLen(nodep, BAD_CAST ZSTR_VAL(str), ZSTR_LEN(str));
 
 	return SUCCESS;
@@ -166,6 +176,7 @@ static void dom_character_data_append_data(INTERNAL_FUNCTION_PARAMETERS)
 	}
 
 	DOM_GET_OBJ(nodep, ZEND_THIS, xmlNodePtr, intern);
+	dom_characterdata_will_change(intern, nodep);
 	xmlTextConcat(nodep, BAD_CAST arg, arg_len);
 }
 
@@ -225,6 +236,7 @@ static void dom_character_data_insert_data(INTERNAL_FUNCTION_PARAMETERS, bool re
 	first = xmlUTF8Strndup(cur, (int)offset);
 	second = xmlUTF8Strsub(cur, (int)offset, length - (int)offset);
 
+	dom_characterdata_will_change(intern, node);
 	xmlNodeSetContent(node, first);
 	xmlNodeAddContent(node, BAD_CAST arg);
 	xmlNodeAddContent(node, second);
@@ -295,6 +307,7 @@ static void dom_character_data_delete_data(INTERNAL_FUNCTION_PARAMETERS, bool re
 	second = xmlUTF8Strsub(cur, (int)offset + (int)count, length - (int)offset);
 	substring = xmlStrcat(substring, second);
 
+	dom_characterdata_will_change(intern, node);
 	xmlNodeSetContent(node, substring);
 
 	xmlFree(second);
@@ -369,6 +382,7 @@ static void dom_character_data_replace_data(INTERNAL_FUNCTION_PARAMETERS, bool r
 	substring = xmlStrcat(substring, BAD_CAST arg);
 	substring = xmlStrcat(substring, second);
 
+	dom_characterdata_will_change(intern, node);
 	xmlNodeSetContent(node, substring);
 
 	if (second) {
