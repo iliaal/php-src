@@ -226,7 +226,7 @@ static int fill_buffer(multipart_buffer *self)
 	self->buf_begin = self->buffer;
 
 	zend_long post_max_size = REQUEST_PARSE_BODY_OPTION_GET(post_max_size, SG(post_max_size));
-	if (post_max_size > 0 && SG(read_post_bytes) > post_max_size) {
+	if (!EG(exception) && post_max_size > 0 && SG(read_post_bytes) > post_max_size) {
 		return 0;
 	}
 
@@ -949,7 +949,8 @@ SAPI_API SAPI_POST_HANDLER_FUNC(rfc1867_post_handler)
 					}
 				}
 
-				if (++count <= max_input_vars && sapi_module.input_filter(PARSE_POST, param, &value, value_len, &new_val_len)) {
+				bool within_limit = ++count <= max_input_vars;
+				if (within_limit && sapi_module.input_filter(PARSE_POST, param, &value, value_len, &new_val_len)) {
 					if (ZEND_HAS_OOM()) {
 						efree(param);
 						efree(value);
@@ -985,6 +986,11 @@ SAPI_API SAPI_POST_HANDLER_FUNC(rfc1867_post_handler)
 				} else {
 					if (count == max_input_vars + 1) {
 						EMIT_WARNING_OR_ERROR("Input variables exceeded " ZEND_LONG_FMT ". To increase the limit change max_input_vars in php.ini.", max_input_vars);
+						if (EG(exception)) {
+							efree(param);
+							efree(value);
+							goto fileupload_done;
+						}
 					}
 
 					if (php_rfc1867_callback != NULL) {
@@ -1004,7 +1010,7 @@ SAPI_API SAPI_POST_HANDLER_FUNC(rfc1867_post_handler)
 					}
 				}
 
-				if (!strcasecmp(param, "MAX_FILE_SIZE")) {
+				if (within_limit && !strcasecmp(param, "MAX_FILE_SIZE")) {
 					max_file_size = strtoll(value, NULL, 10);
 				}
 
@@ -1021,6 +1027,11 @@ SAPI_API SAPI_POST_HANDLER_FUNC(rfc1867_post_handler)
 				if (upload_cnt == 0) {
 					--upload_cnt;
 					EMIT_WARNING_OR_ERROR("Maximum number of allowable file uploads has been exceeded");
+					if (EG(exception)) {
+						efree(param);
+						efree(filename);
+						goto fileupload_done;
+					}
 				}
 			}
 
@@ -1221,7 +1232,7 @@ SAPI_API SAPI_POST_HANDLER_FUNC(rfc1867_post_handler)
 				zend_hash_add_ptr(SG(rfc1867_uploaded_files), temp_filename, temp_filename);
 			}
 
-			if (ZEND_HAS_OOM()) {
+			if (ZEND_HAS_OOM() || (throw_exceptions && EG(exception))) {
 				efree(filename);
 				efree(param);
 				goto fileupload_done;
