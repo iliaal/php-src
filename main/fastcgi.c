@@ -1362,6 +1362,8 @@ int fcgi_accept_request(fcgi_request *req)
 #endif
 
 	while (1) {
+		int on_read_called = 0;
+
 		if (req->fd < 0) {
 			while (1) {
 				if (in_shutdown) {
@@ -1434,6 +1436,8 @@ int fcgi_accept_request(fcgi_request *req)
 				break;
 #else
 				if (req->fd >= 0) {
+					req->hook.on_read();
+					on_read_called = 1;
 #if defined(HAVE_POLL)
 					struct pollfd fds;
 					int ret;
@@ -1476,7 +1480,9 @@ int fcgi_accept_request(fcgi_request *req)
 		} else if (in_shutdown) {
 			return -1;
 		}
-		req->hook.on_read();
+		if (!on_read_called) {
+			req->hook.on_read();
+		}
 		int read_result = fcgi_read_request(req);
 		if (read_result == 1) {
 #ifdef _WIN32
