@@ -1119,6 +1119,8 @@ SAPI_API void sapi_add_request_header(const char *var, unsigned int var_len, cha
 
 	ALLOCA_FLAG(use_heap)
 
+	var_len = zend_strnlen(var, var_len);
+
 	if (var_len > 5 &&
 	    var[0] == 'H' &&
 	    var[1] == 'T' &&

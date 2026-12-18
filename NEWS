@@ -154,6 +154,8 @@ PHP                                                                        NEWS
     unbinds the property). (Lazizbek Ergashev)
 
 - SAPI:
+  . Fixed getallheaders() returning uninitialized bytes for a header name with
+    an embedded NUL. (Ilia Alshanetsky)
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
 
