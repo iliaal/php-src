@@ -505,14 +505,13 @@ static int sapi_lsapi_send_headers(sapi_headers_struct *sapi_headers)
 static void sapi_lsapi_log_message(const char *message, int syslog_type_int)
 {
     char buf[8192];
-    int len = strlen( message );
-    if ( *(message + len - 1 ) != '\n' )
+    size_t len = strlen( message );
+    if ( len == 0 || message[len - 1] != '\n' )
     {
-        snprintf( buf, 8191, "%s\n", message );
+        len = MIN( len, sizeof(buf) - 2 );
+        memcpy( buf, message, len );
+        buf[len++] = '\n';
         message = buf;
-        if (len > 8191)
-            len = 8191;
-        ++len;
     }
     LSAPI_Write_Stderr( message, len );
 }
