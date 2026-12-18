@@ -244,7 +244,13 @@ static HashTable fcgi_mgmt_vars;
 
 static int is_initialized = 0;
 static int is_fastcgi = 0;
-static int in_shutdown = 0;
+#ifdef _WIN32
+static volatile int in_shutdown = 0;
+static volatile int shutdown_signal = 0;
+#else
+static volatile sig_atomic_t in_shutdown = 0;
+static volatile sig_atomic_t shutdown_signal = 0;
+#endif
 static sa_t *allowed_clients = NULL;
 static sa_t client_sa;
 
@@ -424,6 +430,7 @@ static void fcgi_signal_handler(int signo)
 {
 	if (signo == SIGUSR1 || signo == SIGTERM) {
 		in_shutdown = 1;
+		shutdown_signal = 1;
 	}
 }
 
@@ -916,6 +923,9 @@ static inline ssize_t safe_write(fcgi_request *req, const void *buf, size_t coun
 #ifdef _WIN32
 		size_t tmp;
 #endif
+		if (shutdown_signal) {
+			return -1;
+		}
 		errno = 0;
 #ifdef _WIN32
 		tmp = count - n;
@@ -953,6 +963,9 @@ static inline ssize_t safe_read(fcgi_request *req, void *buf, size_t count)
 #ifdef _WIN32
 		size_t tmp;
 #endif
+		if (shutdown_signal) {
+			return -1;
+		}
 		errno = 0;
 #ifdef _WIN32
 		tmp = count - n;
@@ -1286,7 +1299,7 @@ void fcgi_close(fcgi_request *req, int force, int destroy)
 
 				shutdown(req->fd, 1);
 				/* read any remaining data, it may be omitted */
-				while (recv(req->fd, buf, sizeof(buf), 0) > 0) {}
+				while (!shutdown_signal && recv(req->fd, buf, sizeof(buf), 0) > 0) {}
 			}
 			closesocket(req->fd);
 		}
@@ -1296,7 +1309,7 @@ void fcgi_close(fcgi_request *req, int force, int destroy)
 
 			shutdown(req->fd, SHUT_WR);
 			/* read any remaining data, it may be omitted */
-			while (recv(req->fd, buf, sizeof(buf), 0) > 0) {}
+			while (!shutdown_signal && recv(req->fd, buf, sizeof(buf), 0) > 0) {}
 		}
 		close(req->fd);
 #endif
@@ -1444,7 +1457,7 @@ int fcgi_accept_request(fcgi_request *req)
 					do {
 						errno = 0;
 						ret = poll(&fds, 1, 5000);
-					} while (ret < 0 && errno == EINTR);
+					} while (ret < 0 && errno == EINTR && !shutdown_signal);
 					if (ret > 0 && (fds.revents & POLLIN)) {
 						break;
 					}
@@ -1460,7 +1473,7 @@ int fcgi_accept_request(fcgi_request *req)
 						do {
 							errno = 0;
 							ret = select(req->fd + 1, &set, NULL, NULL, &tv) >= 0;
-						} while (ret < 0 && errno == EINTR);
+						} while (ret < 0 && errno == EINTR && !shutdown_signal);
 						if (ret > 0 && FD_ISSET(req->fd, &set)) {
 							break;
 						}
