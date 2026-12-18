@@ -407,6 +407,19 @@ ZEND_ATTRIBUTE_DEPRECATED PHPAPI zend_result php_session_valid_key(const char *k
 	return php_session_valid_key_len(key, strlen(key));
 }
 
+static zend_string *php_session_module_create_sid(void)
+{
+	zend_string *id = PS(mod)->s_create_sid(&PS(mod_data));
+	if (id && !ZSTR_VAL(id)[0]) {
+		zend_string_release_ex(id, false);
+		if (!EG(exception)) {
+			php_error_docref(NULL, E_WARNING, "Session save handler returned an empty session ID");
+		}
+		return NULL;
+	}
+	return id;
+}
+
 static zend_long php_session_gc(bool immediate)
 {
 	zend_long sessions_deleted = -1;
@@ -462,7 +475,7 @@ static zend_result php_session_initialize(void)
 			zend_string_release_ex(PS(id), false);
 			PS(id) = NULL;
 		}
-		PS(id) = PS(mod)->s_create_sid(&PS(mod_data));
+		PS(id) = php_session_module_create_sid();
 		if (!PS(id)) {
 			php_session_abort();
 			if (!EG(exception)) {
@@ -479,7 +492,7 @@ static zend_result php_session_initialize(void)
 	) {
 		zend_string_release_ex(PS(id), false);
 		PS(id) = NULL;
-		PS(id) = PS(mod)->s_create_sid(&PS(mod_data));
+		PS(id) = php_session_module_create_sid();
 		if (!PS(id)) {
 			php_session_abort();
 			if (!EG(exception)) {
@@ -2525,8 +2538,9 @@ PHP_FUNCTION(session_regenerate_id)
 		RETURN_THROWS();
 	}
 
-	PS(id) = PS(mod)->s_create_sid(&PS(mod_data));
+	PS(id) = php_session_module_create_sid();
 	if (!PS(id)) {
+		PS(mod)->s_close(&PS(mod_data));
 		PS(session_status) = php_session_none;
 		if (!EG(exception)) {
 			zend_throw_error(NULL, "Failed to create new session ID: %s (path: %pS)", PS(mod)->s_name, PS(save_path));
@@ -2540,7 +2554,7 @@ PHP_FUNCTION(session_regenerate_id)
 			while (limit-- && PS(mod)->s_validate_sid(&PS(mod_data), PS(id)) == SUCCESS) {
 				zend_string_release_ex(PS(id), false);
 				PS(id) = NULL;
-				PS(id) = PS(mod)->s_create_sid(&PS(mod_data));
+				PS(id) = php_session_module_create_sid();
 				if (!PS(id)) {
 					PS(mod)->s_close(&PS(mod_data));
 					PS(session_status) = php_session_none;
@@ -2602,7 +2616,7 @@ PHP_FUNCTION(session_create_id)
 	if (!PS(in_save_handler) && PS(session_status) == php_session_active) {
 		int limit = 3;
 		while (limit--) {
-			new_id = PS(mod)->s_create_sid(&PS(mod_data));
+			new_id = php_session_module_create_sid();
 			if (!new_id) {
 				break;
 			}

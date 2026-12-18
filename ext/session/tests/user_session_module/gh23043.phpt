@@ -18,18 +18,23 @@ class a extends SessionHandler {
 }
 $c = new a;
 session_set_save_handler($c);
-session_start();
-session_write_close();
-session_start();
+foreach ([1, 2] as $attempt) {
+    try {
+        session_start();
+    } catch (Error $e) {
+        echo $e::class, ': ', $e->getMessage(), PHP_EOL;
+    }
+    var_dump(session_status() === PHP_SESSION_NONE);
+}
 ?>
 --EXPECTF--
 string(0) ""
 
-Warning: SessionHandler::write(): Session ID is too long or contains illegal characters. Only the A-Z, a-z, 0-9, "-", and "," characters are allowed in %s on line %d
-
-Warning: session_write_close(): Failed to write session data using user defined save handler. (session.save_path: %S, handler: a::write) in %s on line %d
+Warning: session_start(): Session save handler returned an empty session ID in %s on line %d
+Error: Failed to create session ID: user (path: %S)
+bool(true)
 string(0) ""
 
-Warning: SessionHandler::write(): Session ID is too long or contains illegal characters. Only the A-Z, a-z, 0-9, "-", and "," characters are allowed in Unknown on line 0
-
-Warning: session_write_close(): Failed to write session data using user defined save handler. (session.save_path: %S, handler: a::write) in Unknown on line 0
+Warning: session_start(): Session save handler returned an empty session ID in %s on line %d
+Error: Failed to create session ID: user (path: %S)
+bool(true)
