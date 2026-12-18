@@ -25,6 +25,7 @@
 #include "zend_ini.h"
 #include "zend_constants.h"
 #include "zend_ini_scanner.h"
+#include "zend_globals.h"
 #include "zend_extensions.h"
 
 #ifdef ZEND_WIN32
@@ -223,16 +224,63 @@ static ZEND_COLD void ini_error(const char *msg)
 }
 /* }}} */
 
+typedef struct {
+	zend_ini_scanner_globals scanner;
+	zend_ini_parser_param *parser_param;
+	bool unbuffered_errors;
+} zend_ini_parser_state;
+
+static void zend_ini_parser_save_state(zend_ini_parser_state *state)
+{
+	state->scanner.yy_in = INI_SCNG(yy_in);
+	state->scanner.yy_out = INI_SCNG(yy_out);
+	state->scanner.yy_leng = INI_SCNG(yy_leng);
+	state->scanner.yy_state = INI_SCNG(yy_state);
+	state->scanner.yy_start = INI_SCNG(yy_start);
+	state->scanner.yy_text = INI_SCNG(yy_text);
+	state->scanner.yy_cursor = INI_SCNG(yy_cursor);
+	state->scanner.yy_marker = INI_SCNG(yy_marker);
+	state->scanner.yy_limit = INI_SCNG(yy_limit);
+	state->scanner.state_stack = INI_SCNG(state_stack);
+	state->scanner.filename = INI_SCNG(filename);
+	state->scanner.lineno = INI_SCNG(lineno);
+	state->scanner.scanner_mode = INI_SCNG(scanner_mode);
+	state->parser_param = CG(ini_parser_param);
+	state->unbuffered_errors = CG(ini_parser_unbuffered_errors);
+}
+
+static void zend_ini_parser_restore_state(const zend_ini_parser_state *state)
+{
+	INI_SCNG(yy_in) = state->scanner.yy_in;
+	INI_SCNG(yy_out) = state->scanner.yy_out;
+	INI_SCNG(yy_leng) = state->scanner.yy_leng;
+	INI_SCNG(yy_state) = state->scanner.yy_state;
+	INI_SCNG(yy_start) = state->scanner.yy_start;
+	INI_SCNG(yy_text) = state->scanner.yy_text;
+	INI_SCNG(yy_cursor) = state->scanner.yy_cursor;
+	INI_SCNG(yy_marker) = state->scanner.yy_marker;
+	INI_SCNG(yy_limit) = state->scanner.yy_limit;
+	INI_SCNG(state_stack) = state->scanner.state_stack;
+	INI_SCNG(filename) = state->scanner.filename;
+	INI_SCNG(lineno) = state->scanner.lineno;
+	INI_SCNG(scanner_mode) = state->scanner.scanner_mode;
+	CG(ini_parser_param) = state->parser_param;
+	CG(ini_parser_unbuffered_errors) = state->unbuffered_errors;
+}
+
 ZEND_API zend_result zend_parse_ini_file(zend_file_handle *fh, bool unbuffered_errors, zend_ini_scanner_mode scanner_mode, zend_ini_parser_cb_t ini_parser_cb, void *arg)
 {
 	int retval;
 	zend_ini_parser_param ini_parser_param;
+	zend_ini_parser_state state;
 
+	zend_ini_parser_save_state(&state);
 	ini_parser_param.ini_parser_cb = ini_parser_cb;
 	ini_parser_param.arg = arg;
 	CG(ini_parser_param) = &ini_parser_param;
 
 	if (zend_ini_open_file_for_scanning(fh, scanner_mode) == FAILURE) {
+		zend_ini_parser_restore_state(&state);
 		return FAILURE;
 	}
 
@@ -240,6 +288,7 @@ ZEND_API zend_result zend_parse_ini_file(zend_file_handle *fh, bool unbuffered_e
 	retval = ini_parse();
 
 	shutdown_ini_scanner();
+	zend_ini_parser_restore_state(&state);
 
 	if (retval == 0) {
 		return SUCCESS;
@@ -252,12 +301,15 @@ ZEND_API zend_result zend_parse_ini_string(const char *str, bool unbuffered_erro
 {
 	int retval;
 	zend_ini_parser_param ini_parser_param;
+	zend_ini_parser_state state;
 
+	zend_ini_parser_save_state(&state);
 	ini_parser_param.ini_parser_cb = ini_parser_cb;
 	ini_parser_param.arg = arg;
 	CG(ini_parser_param) = &ini_parser_param;
 
 	if (zend_ini_prepare_string_for_scanning(str, scanner_mode) == FAILURE) {
+		zend_ini_parser_restore_state(&state);
 		return FAILURE;
 	}
 
@@ -265,6 +317,7 @@ ZEND_API zend_result zend_parse_ini_string(const char *str, bool unbuffered_erro
 	retval = ini_parse();
 
 	shutdown_ini_scanner();
+	zend_ini_parser_restore_state(&state);
 
 	if (retval == 0) {
 		return SUCCESS;
