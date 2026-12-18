@@ -91,6 +91,8 @@ static int pdo_sqlite_stmt_execute(pdo_stmt_t *stmt)
 		case SQLITE_BUSY:
 		default:
 			sqlite3_reset(S->stmt);
+			S->done = 1;
+			S->pre_fetched = 0;
 			pdo_sqlite_error_stmt(stmt);
 			return 0;
 	}
@@ -260,6 +262,8 @@ static int pdo_sqlite_stmt_fetch(pdo_stmt_t *stmt,
 
 		case SQLITE_ERROR:
 			sqlite3_reset(S->stmt);
+			S->done = 1;
+			S->pre_fetched = 0;
 			ZEND_FALLTHROUGH;
 		default:
 			pdo_sqlite_error_stmt(stmt);
