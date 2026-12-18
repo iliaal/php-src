@@ -392,6 +392,16 @@ static void fpm_pctl_perform_idle_server_maintenance(struct timeval *now) /* {{{
 			continue;
 		}
 
+		if (wp->config->pm == PM_STYLE_STATIC) {
+			if (wp->running_children < wp->config->pm_max_children) {
+				fpm_children_make(wp, 1, wp->config->pm_max_children - wp->running_children, 1);
+				if (fpm_globals.is_child) {
+					return;
+				}
+			}
+			continue;
+		}
+
 		/* the rest is only used by PM_STYLE_DYNAMIC */
 		if (wp->config->pm != PM_STYLE_DYNAMIC) continue;
 
