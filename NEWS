@@ -3,6 +3,8 @@ PHP                                                                        NEWS
 ?? ??? ????, PHP 8.5.15
 
 - Core:
+  . Fixed Error subclasses with property hooks losing the previous
+    exception passed to their constructor. (Ilia Alshanetsky)
   . Fixed crash on memory limit error before a function saved its current
     opline. (Jorg Sowa)
   . Fixed bug GH-24777 (cached chunks are not reused for large allocations).
