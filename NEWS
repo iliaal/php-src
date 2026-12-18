@@ -53,6 +53,11 @@ PHP                                                                        NEWS
   . Fixed bug GH-26205 (Out-of-bounds read in FPM access.format when a
     %{...} placeholder is unterminated). (Woody)
 
+- GD:
+  . Fixed imagegif() writing a truncated GIF header for images wider or
+    taller than 65535 pixels; it now warns and returns false.
+    (Ilia Alshanetsky)
+
 - Intl:
   . Fixed stale global intl error code and message in grapheme and Locale
     functions (GH-26146). (ChrisAbner)
