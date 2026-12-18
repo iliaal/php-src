@@ -326,7 +326,7 @@ static void php_libxml_node_free(xmlNodePtr node)
 				php_libxml_private_data_header *header = (php_libxml_private_data_header *) (((uintptr_t) node->ns->_private) & ~1);
 				header->ns_hook(header, node);
 			}
-			if (node->nsDef && node->doc) {
+			if (node->nsDef) {
 				/* Make the namespace declaration survive the destruction of the holding element.
 				 * This prevents a use-after-free on the namespace declaration.
 				 *
@@ -352,7 +352,12 @@ static void php_libxml_node_free(xmlNodePtr node)
 				while (last->next) {
 					last = last->next;
 				}
-				php_libxml_set_old_ns_list(node->doc, ns, last);
+				if (node->doc) {
+					php_libxml_set_old_ns_list(node->doc, ns, last);
+				} else {
+					last->next = LIBXML(orphan_ns);
+					LIBXML(orphan_ns) = ns;
+				}
 				node->nsDef = NULL;
 			}
 			xmlFreeNode(node);
@@ -459,6 +464,7 @@ static PHP_GINIT_FUNCTION(libxml)
 	libxml_globals->error_buffer.s = NULL;
 	libxml_globals->error_list = NULL;
 	libxml_globals->entity_loader_callback = empty_fcall_info_cache;
+	libxml_globals->orphan_ns = NULL;
 }
 
 PHP_LIBXML_API php_stream_context *php_libxml_get_stream_context(void)
@@ -1125,6 +1131,8 @@ static zend_result php_libxml_post_deactivate(void)
 		efree(LIBXML(error_list));
 		LIBXML(error_list) = NULL;
 	}
+	xmlFreeNsList(LIBXML(orphan_ns));
+	LIBXML(orphan_ns) = NULL;
 	xmlResetLastError();
 
 	return SUCCESS;
