@@ -137,14 +137,27 @@ php_apache_sapi_header_handler(sapi_header_struct *sapi_header, sapi_header_op_e
 				ctx->content_type = estrdup(val);
 			} else if (!strcasecmp(sapi_header->header, "content-length")) {
 				apr_off_t clen = 0;
+				char *end = NULL;
+				bool valid;
 
-				if (APR_SUCCESS != apr_strtoff(&clen, val, (char **) NULL, 10)) {
-					/* We'll fall back to strtol, since that's what we used to
-					 * do anyway. */
-					clen = (apr_off_t) strtol(val, (char **) NULL, 10);
+				while (*val == ' ' || *val == '\t') {
+					val++;
 				}
+				valid = *val >= '0' && *val <= '9'
+					&& apr_strtoff(&clen, val, &end, 10) == APR_SUCCESS;
 
-				ap_set_content_length(ctx->r, clen);
+				if (valid) {
+					while (*end == ' ' || *end == '\t') {
+						end++;
+					}
+					valid = *end == '\0';
+				}
+				if (valid) {
+					ap_set_content_length(ctx->r, clen);
+				} else {
+					*ptr = ':';
+					return 0;
+				}
 			} else if (op == SAPI_HEADER_REPLACE) {
 				apr_table_set(ctx->r->headers_out, sapi_header->header, val);
 			} else {

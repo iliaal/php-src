@@ -185,6 +185,11 @@ PHP 8.7 UPGRADE NOTES
 3. Changes in SAPI modules
 ========================================
 
+- Apache2handler:
+  . A Content-Length response header that is not a non-negative
+    integer is ignored instead of being parsed as a prefix, a
+    negative value, or a saturated overflow.
+
 ========================================
 4. Deprecated Functionality
 ========================================
