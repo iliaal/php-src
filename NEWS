@@ -158,6 +158,8 @@ PHP                                                                        NEWS
     (Lazizbek Ergashev, Ilia Alshanetsky)
 
 - Session:
+  . Fixed upload progress minting an orphan session and sending a cookie
+    for an unknown session id in strict mode. (Ilia Alshanetsky)
   . Fixed upload progress cleanup creating a session and sending a session
     cookie when no file was uploaded. (Ho Hoang Phu)
   . Fixed bug GH-26085 (NULL dereference in upload progress when
