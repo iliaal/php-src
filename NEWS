@@ -137,6 +137,9 @@ PHP                                                                        NEWS
     their own nonpersistent connection. (Ilia Alshanetsky, David Carlier)
   . Fixed bug GH-26305 (Use-after-free when a re-executed statement omits a
     bound parameter). (Yun Dou)
+  . Fixed parameter values and COPY rows longer than INT_MAX being
+    silently truncated to their length modulo 2^32.
+    (Ilia Alshanetsky)
 
 - Phar:
   . Fixed Phar::webPhar() hanging on empty static files or truncated entries.

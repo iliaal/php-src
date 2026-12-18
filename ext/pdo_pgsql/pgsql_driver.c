@@ -629,6 +629,19 @@ static bool pgsql_handle_rollback(pdo_dbh_t *dbh)
 	return ret;
 }
 
+static bool pdo_pgsql_put_copy_data(PGconn *server, const char *buf, size_t len)
+{
+	while (len > 0) {
+		int chunk = len > 1024 * 1024 ? 1024 * 1024 : (int) len;
+		if (PQputCopyData(server, buf, chunk) != 1) {
+			return false;
+		}
+		buf += chunk;
+		len -= chunk;
+	}
+	return true;
+}
+
 void pgsqlCopyFromArray_internal(INTERNAL_FUNCTION_PARAMETERS)
 {
 	pdo_dbh_t *dbh;
@@ -705,7 +718,7 @@ void pgsqlCopyFromArray_internal(INTERNAL_FUNCTION_PARAMETERS)
 				query[query_len++] = '\n';
 			}
 			query[query_len] = '\0';
-			if (PQputCopyData(H->server, query, query_len) != 1) {
+			if (!pdo_pgsql_put_copy_data(H->server, query, query_len)) {
 				efree(query);
 				pdo_pgsql_error(dbh, PGRES_FATAL_ERROR, NULL);
 				PDO_HANDLE_DBH_ERR();
@@ -806,7 +819,7 @@ void pgsqlCopyFromFile_internal(INTERNAL_FUNCTION_PARAMETERS)
 
 		PQclear(pgsql_result);
 		while ((buf = php_stream_get_line(stream, NULL, 0, &line_len)) != NULL) {
-			if (PQputCopyData(H->server, buf, line_len) != 1) {
+			if (!pdo_pgsql_put_copy_data(H->server, buf, line_len)) {
 				efree(buf);
 				pdo_pgsql_error(dbh, PGRES_FATAL_ERROR, NULL);
 				php_stream_close(stream);
