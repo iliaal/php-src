@@ -1111,7 +1111,7 @@ PS_SERIALIZER_DECODE_FUNC(php_serialize)
 	if (result) {
 		const zval *data = &session_vars;
 		ZVAL_DEREF(data);
-		result = Z_TYPE_P(data) == IS_ARRAY;
+		result = Z_TYPE_P(data) == IS_ARRAY && val == endptr;
 	}
 	if (!result) {
 		zval_ptr_dtor(&session_vars);

@@ -108,6 +108,9 @@ PHP 8.7 UPGRADE NOTES
     now emits a warning and leaves the setting unchanged. Previously such a
     value was appended to the Set-Cookie header verbatim, which let an
     application terminate one attribute and append further ones.
+  . Session data using the php_serialize serializer must now contain only
+    the serialized array. Data with bytes after the array fails to decode
+    instead of silently discarding the suffix.
 
 - Standard:
   . ini_get_all() now matches extension names case-insensitively using ASCII
