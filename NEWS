@@ -113,6 +113,11 @@ PHP                                                                        NEWS
   . Fixed memory leaks when Pdo\Pgsql::setNoticeCallback() callbacks reference
     their own nonpersistent connection. (Ilia Alshanetsky, David Carlier)
 
+- PDO_SQLITE:
+  . Fixed an authorizer being able to veto the rollback of a persistent
+    connection, leaking the transaction to its next user.
+    (Ilia Alshanetsky)
+
 - Phar:
   . Fixed Phar::webPhar() hanging on empty static files or truncated entries.
     (Ho Hoang Phu)

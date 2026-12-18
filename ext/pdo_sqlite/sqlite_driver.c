@@ -750,6 +750,9 @@ static void pdo_sqlite_request_shutdown(pdo_dbh_t *dbh)
 	 * request */
 	if (H) {
 		pdo_sqlite_cleanup_callbacks(H);
+		if (dbh->refcount <= 2 && H->db && sqlite3_get_autocommit(H->db) == 0) {
+			sqlite3_exec(H->db, "ROLLBACK", NULL, NULL, NULL);
+		}
 	}
 }
 
