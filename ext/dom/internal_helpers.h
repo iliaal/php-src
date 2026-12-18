@@ -97,4 +97,21 @@ static zend_always_inline zend_long dom_mangle_pointer_for_key(const void *ptr)
 	return (value >> rol_amount) | (value << (sizeof(value) * 8 - rol_amount));
 }
 
+static zend_always_inline bool dom_attributes_are_duplicates(const xmlAttr *first, const xmlAttr *second)
+{
+	if (!xmlStrEqual(first->name, second->name)) {
+		return false;
+	}
+	if (first->ns == NULL || second->ns == NULL) {
+		return first->ns == second->ns;
+	}
+	return xmlStrEqual(first->ns->href, second->ns->href);
+}
+
+static zend_always_inline xmlAttrPtr dom_find_duplicate_attribute(xmlNodePtr parent, const xmlAttr *attr)
+{
+	xmlAttrPtr duplicate = xmlHasNsProp(parent, attr->name, attr->ns != NULL ? attr->ns->href : NULL);
+	return duplicate != NULL && duplicate->type != XML_ATTRIBUTE_DECL ? duplicate : NULL;
+}
+
 #endif
