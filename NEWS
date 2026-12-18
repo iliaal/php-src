@@ -137,6 +137,9 @@ PHP                                                                        NEWS
     their own nonpersistent connection. (Ilia Alshanetsky, David Carlier)
   . Fixed bug GH-26305 (Use-after-free when a re-executed statement omits a
     bound parameter). (Yun Dou)
+  . Fixed a persistent connection whose backend had terminated being
+    handed out again, with its large object streams still open.
+    (Ilia Alshanetsky)
 
 - Phar:
   . Fixed Phar::webPhar() hanging on empty static files or truncated entries.

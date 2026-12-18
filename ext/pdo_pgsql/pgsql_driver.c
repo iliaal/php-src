@@ -567,8 +567,14 @@ static int pdo_pgsql_get_attribute(pdo_dbh_t *dbh, zend_long attr, zval *return_
 static zend_result pdo_pgsql_check_liveness(pdo_dbh_t *dbh)
 {
 	pdo_pgsql_db_handle *H = (pdo_pgsql_db_handle *)dbh->driver_data;
-	if (!PQconsumeInput(H->server) || PQstatus(H->server) == CONNECTION_BAD) {
+	if (PQtransactionStatus(H->server) != PQTRANS_ACTIVE) {
+		PQclear(PQexec(H->server, ""));
+	}
+	if (PQstatus(H->server) != CONNECTION_OK) {
 		PQreset(H->server);
+		pdo_pgsql_close_lob_streams(dbh);
+		dbh->in_txn = false;
+		H->pgoid = -1;
 	}
 	return (PQstatus(H->server) == CONNECTION_OK) ? SUCCESS : FAILURE;
 }
