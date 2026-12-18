@@ -185,6 +185,11 @@ PHP 8.7 UPGRADE NOTES
 3. Changes in SAPI modules
 ========================================
 
+- Apache2handler:
+  . apache_note(), apache_setenv() and apache_getenv() now throw a
+    ValueError when a name or value contains a null byte, instead
+    of silently truncating it at the null byte.
+
 ========================================
 4. Deprecated Functionality
 ========================================

@@ -225,6 +225,11 @@ PHP                                                                        NEWS
   . Fixed a heap over-read in the interactive shell prompt when cli.prompt is
     set to an empty string. (Ilia Alshanetsky)
 
+- SAPI:
+  . apache_note(), apache_setenv() and apache_getenv() now throw a
+    ValueError for arguments containing null bytes.
+    (Ilia Alshanetsky)
+
 - Session:
   . Fixed php_serialize session data with a non-array top-level value being
     accepted as $_SESSION. (jorgsowa)
