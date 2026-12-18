@@ -61,7 +61,7 @@ zend_result dom_entity_system_id_read(dom_object *obj, zval *retval)
 {
 	DOM_PROP_NODE(xmlEntityPtr, nodep, obj);
 
-	if (nodep->etype != XML_EXTERNAL_GENERAL_UNPARSED_ENTITY) {
+	if (nodep->etype != XML_EXTERNAL_GENERAL_UNPARSED_ENTITY || !nodep->SystemID) {
 		ZVAL_NULL(retval);
 	} else {
 		ZVAL_STRING(retval, (const char *) nodep->SystemID);
