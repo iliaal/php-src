@@ -231,6 +231,9 @@ PHP                                                                        NEWS
     set to an empty string. (Ilia Alshanetsky)
 
 - Session:
+  . Fixed upload progress reading a session ID from cookies or the query
+    string that variables_order excluded, and accepting IDs that
+    session_start() rejects as dangerous. (Ilia Alshanetsky)
   . Fixed php_serialize session data with a non-array top-level value being
     accepted as $_SESSION. (jorgsowa)
   . Fixed session_start() continuing after a failed create_sid() when

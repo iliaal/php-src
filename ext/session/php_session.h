@@ -108,6 +108,7 @@ typedef struct _php_session_rfc1867_progress {
 	double    next_update_time;
 	bool cancel_upload;
 	bool apply_trans_sid;
+	bool disabled;
 	size_t    content_length;
 
 	zval      data;                 /* the array exported to session data */

@@ -1610,6 +1610,21 @@ PHPAPI const ps_serializer *_php_find_ps_serializer(const char *name)
 	return found_serializer;
 }
 
+static bool php_session_id_is_dangerous(const zend_string *id)
+{
+	for (size_t i = 0; i < ZSTR_LEN(id); i++) {
+		if (ZSTR_VAL(id)[i] == '\0' || strchr("\r\n\t <>'\"\\", ZSTR_VAL(id)[i])) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool php_session_variables_order_has(char upper, char lower)
+{
+	return PG(variables_order) && (strchr(PG(variables_order), upper) || strchr(PG(variables_order), lower));
+}
+
 static bool should_invalidate_session_for_external_referer(void)
 {
 	/* No external referer check configured */
@@ -3203,14 +3218,14 @@ static bool early_find_sid_in(zval *dest, int where)
 static void php_session_rfc1867_early_find_sid(php_session_rfc1867_progress *progress)
 {
 
-	if (PS(use_cookies)) {
+	if (PS(use_cookies) && php_session_variables_order_has('C', 'c')) {
 		sapi_module.treat_data(PARSE_COOKIE, NULL, NULL);
 		if (early_find_sid_in(&progress->sid, TRACK_VARS_COOKIE)) {
 			progress->apply_trans_sid = false;
 			return;
 		}
 	}
-	if (PS(use_only_cookies)) {
+	if (PS(use_only_cookies) || !php_session_variables_order_has('G', 'g')) {
 		return;
 	}
 	sapi_module.treat_data(PARSE_GET, NULL, NULL);
@@ -3305,6 +3320,9 @@ static zend_result php_session_rfc1867_callback(unsigned int event, void *event_
 	}
 
 	progress = PS(rfc1867_progress);
+	if (progress && progress->disabled && event != MULTIPART_EVENT_START && event != MULTIPART_EVENT_END) {
+		return retval;
+	}
 
 	switch (event) {
 		case MULTIPART_EVENT_START: {
@@ -3358,6 +3376,14 @@ static zend_result php_session_rfc1867_callback(unsigned int event, void *event_
 			 * or when we have no session id */
 			if (!Z_TYPE(progress->sid) || !progress->key.s) {
 				break;
+			}
+			if (Z_ISUNDEF(progress->data)) {
+				if (php_session_id_is_dangerous(Z_STR(progress->sid))) {
+					zval_ptr_dtor(&progress->sid);
+					ZVAL_UNDEF(&progress->sid);
+					progress->disabled = true;
+					break;
+				}
 			}
 
 			/* First FILE_START event, initializing data */
