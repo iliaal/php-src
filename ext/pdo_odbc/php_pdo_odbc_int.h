@@ -145,7 +145,7 @@ typedef struct {
 	pdo_odbc_errinfo einfo;
 	char *convbuf;
 	zend_ulong convbufsize;
-	HashTable *out_buffers;
+	HashTable *retired_params;
 	unsigned going_long:1;
 	unsigned assume_utf8:1;
 	unsigned params_dirty:1;
@@ -163,7 +163,8 @@ typedef struct {
 	SQLULEN precision;
 	char *outbuf;
 	unsigned is_unicode:1;
-	unsigned _spare:31;
+	unsigned bound:1;
+	unsigned _spare:30;
 } pdo_odbc_param;
 
 extern const pdo_driver_t pdo_odbc_driver;
