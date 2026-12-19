@@ -129,6 +129,8 @@ PHP                                                                        NEWS
     unbinds the property). (Lazizbek Ergashev)
 
 - SAPI:
+  . Fixed LiteSpeed reading POST data before per-host, per-directory, and
+    .user.ini configuration was applied. (Ilia Alshanetsky)
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
 
