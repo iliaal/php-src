@@ -39,6 +39,7 @@
 #include "ext/standard/url_scanner_ex.h"
 #include "ext/standard/info.h"
 #include "zend_smart_str.h"
+#include "zend_exceptions.h"
 #include "ext/standard/url.h"
 #include "ext/standard/basic_functions.h"
 #include "ext/standard/head.h"
@@ -2194,37 +2195,54 @@ static inline void set_user_save_handler_ini(void) {
 	zend_string_release_ex(ini_name, false);
 }
 
-#define SESSION_RELEASE_USER_HANDLER_OO(struct_name) \
-	if (!Z_ISUNDEF(PS(mod_user_names).struct_name)) { \
-		zval_ptr_dtor(&PS(mod_user_names).struct_name); \
-		ZVAL_UNDEF(&PS(mod_user_names).struct_name); \
-	}
-
 #define SESSION_SET_USER_HANDLER_OO(struct_name, zstr_method_name) \
-	array_init_size(&PS(mod_user_names).struct_name, 2); \
+	array_init_size(&new_handlers.struct_name, 2); \
 	Z_ADDREF_P(obj); \
-	add_next_index_zval(&PS(mod_user_names).struct_name, obj); \
-	add_next_index_str(&PS(mod_user_names).struct_name, zstr_method_name);
+	add_next_index_zval(&new_handlers.struct_name, obj); \
+	add_next_index_str(&new_handlers.struct_name, zstr_method_name);
 
 #define SESSION_SET_USER_HANDLER_OO_MANDATORY(struct_name, method_name) \
-	if (!Z_ISUNDEF(PS(mod_user_names).struct_name)) { \
-		zval_ptr_dtor(&PS(mod_user_names).struct_name); \
-	} \
-	array_init_size(&PS(mod_user_names).struct_name, 2); \
-	Z_ADDREF_P(obj); \
-	add_next_index_zval(&PS(mod_user_names).struct_name, obj); \
-	add_next_index_str(&PS(mod_user_names).struct_name, zend_string_init(method_name, strlen(method_name), false));
+	SESSION_SET_USER_HANDLER_OO(struct_name, zend_string_init(method_name, strlen(method_name), false));
 
-#define SESSION_SET_USER_HANDLER_PROCEDURAL(struct_name, fci) \
-	if (!Z_ISUNDEF(PS(mod_user_names).struct_name)) { \
-		zval_ptr_dtor(&PS(mod_user_names).struct_name); \
-	} \
-	ZVAL_COPY(&PS(mod_user_names).struct_name, &fci.function_name);
-
-#define SESSION_SET_USER_HANDLER_PROCEDURAL_OPTIONAL(struct_name, fci) \
-	if (ZEND_FCI_INITIALIZED(fci)) { \
-		SESSION_SET_USER_HANDLER_PROCEDURAL(struct_name, fci); \
+static void php_session_release_user_handlers(php_ps_mod_user_names *handlers)
+{
+#define RELEASE_HANDLER(struct_name) \
+	if (!Z_ISUNDEF(handlers->struct_name)) { \
+		zval old_handler; \
+		ZVAL_COPY_VALUE(&old_handler, &handlers->struct_name); \
+		ZVAL_UNDEF(&handlers->struct_name); \
+		zval_ptr_dtor(&old_handler); \
 	}
+	RELEASE_HANDLER(ps_open);
+	RELEASE_HANDLER(ps_close);
+	RELEASE_HANDLER(ps_read);
+	RELEASE_HANDLER(ps_write);
+	RELEASE_HANDLER(ps_destroy);
+	RELEASE_HANDLER(ps_gc);
+	RELEASE_HANDLER(ps_create_sid);
+	RELEASE_HANDLER(ps_validate_sid);
+	RELEASE_HANDLER(ps_update_timestamp);
+#undef RELEASE_HANDLER
+}
+
+static void php_session_install_user_handlers(php_ps_mod_user_names *new_handlers, bool uses_object_methods)
+{
+	php_ps_mod_user_names old_handlers = PS(mod_user_names);
+	PS(mod_user_names) = *new_handlers;
+	PS(mod_user_uses_object_methods_as_handlers) = uses_object_methods;
+	if (EG(exception)) {
+		zend_object *exception = EG(exception);
+		EG(exception) = NULL;
+		php_session_release_user_handlers(&old_handlers);
+		if (EG(exception)) {
+			zend_exception_set_previous(EG(exception), exception);
+		} else {
+			EG(exception) = exception;
+		}
+	} else {
+		php_session_release_user_handlers(&old_handlers);
+	}
+}
 
 PHP_FUNCTION(session_set_save_handler)
 {
@@ -2241,6 +2259,9 @@ PHP_FUNCTION(session_set_save_handler)
 			RETURN_FALSE;
 		}
 
+		php_ps_mod_user_names new_handlers;
+		memset(&new_handlers, 0, sizeof(new_handlers));
+
 		/* Define mandatory handlers */
 		SESSION_SET_USER_HANDLER_OO_MANDATORY(ps_open, "open");
 		SESSION_SET_USER_HANDLER_OO_MANDATORY(ps_close, "close");
@@ -2253,8 +2274,6 @@ PHP_FUNCTION(session_set_save_handler)
 		HashTable *object_methods = &Z_OBJCE_P(obj)->function_table;
 
 		/* Find implemented methods - SessionIdInterface (optional) */
-		/* First release old handlers */
-		SESSION_RELEASE_USER_HANDLER_OO(ps_create_sid);
 		zend_string *create_sid_name = ZSTR_INIT_LITERAL("create_sid", false);
 		if (instanceof_function(Z_OBJCE_P(obj), php_session_id_iface_entry)) {
 			SESSION_SET_USER_HANDLER_OO(ps_create_sid, zend_string_copy(create_sid_name));
@@ -2268,9 +2287,6 @@ PHP_FUNCTION(session_set_save_handler)
 		zend_string_release_ex(create_sid_name, false);
 
 		/* Find implemented methods - SessionUpdateTimestampInterface (optional) */
-		/* First release old handlers */
-		SESSION_RELEASE_USER_HANDLER_OO(ps_validate_sid);
-		SESSION_RELEASE_USER_HANDLER_OO(ps_update_timestamp);
 		/* Method names need to be lowercase */
 		zend_string *validate_sid_name = ZSTR_INIT_LITERAL("validateid", false);
 		zend_string *update_timestamp_name = ZSTR_INIT_LITERAL("updatetimestamp", false);
@@ -2298,7 +2314,18 @@ PHP_FUNCTION(session_set_save_handler)
 		zend_string_release_ex(validate_sid_name, false);
 		zend_string_release_ex(update_timestamp_name, false);
 
-		PS(mod_user_uses_object_methods_as_handlers) = true;
+		if (EG(exception)) {
+			php_session_release_user_handlers(&new_handlers);
+			RETURN_THROWS();
+		}
+		if (!can_session_handler_be_changed()) {
+			php_session_release_user_handlers(&new_handlers);
+			if (EG(exception)) {
+				RETURN_THROWS();
+			}
+			RETURN_FALSE;
+		}
+
 		if (register_shutdown) {
 			/* create shutdown function */
 			php_shutdown_function_entry shutdown_function_entry = {
@@ -2313,6 +2340,10 @@ PHP_FUNCTION(session_set_save_handler)
 			/* add shutdown function, removing the old one if it exists */
 			if (!register_user_shutdown_function(ZEND_STRL("session_shutdown"), &shutdown_function_entry)) {
 				php_error_docref(NULL, E_WARNING, "Unable to register session shutdown function");
+				php_session_release_user_handlers(&new_handlers);
+				if (EG(exception)) {
+					RETURN_THROWS();
+				}
 				RETURN_FALSE;
 			}
 		} else {
@@ -2320,10 +2351,25 @@ PHP_FUNCTION(session_set_save_handler)
 			remove_user_shutdown_function("session_shutdown", strlen("session_shutdown"));
 		}
 
-		if (PS(session_status) != php_session_active && (!PS(mod) || PS(mod) != &ps_mod_user)) {
+		if (!PS(mod) || PS(mod) != &ps_mod_user) {
 			set_user_save_handler_ini();
+			if (EG(exception)) {
+				zend_object *exception = EG(exception);
+				EG(exception) = NULL;
+				php_session_release_user_handlers(&new_handlers);
+				if (EG(exception)) {
+					zend_exception_set_previous(EG(exception), exception);
+				} else {
+					EG(exception) = exception;
+				}
+				RETURN_THROWS();
+			}
 		}
 
+		php_session_install_user_handlers(&new_handlers, true);
+		if (EG(exception)) {
+			RETURN_THROWS();
+		}
 		RETURN_TRUE;
 	}
 
@@ -2370,27 +2416,46 @@ PHP_FUNCTION(session_set_save_handler)
 		RETURN_FALSE;
 	}
 
+	php_ps_mod_user_names new_handlers;
+	memset(&new_handlers, 0, sizeof(new_handlers));
+	ZVAL_COPY(&new_handlers.ps_open, &open_fci.function_name);
+	ZVAL_COPY(&new_handlers.ps_close, &close_fci.function_name);
+	ZVAL_COPY(&new_handlers.ps_read, &read_fci.function_name);
+	ZVAL_COPY(&new_handlers.ps_write, &write_fci.function_name);
+	ZVAL_COPY(&new_handlers.ps_destroy, &destroy_fci.function_name);
+	ZVAL_COPY(&new_handlers.ps_gc, &gc_fci.function_name);
+	if (ZEND_FCI_INITIALIZED(create_id_fci)) {
+		ZVAL_COPY(&new_handlers.ps_create_sid, &create_id_fci.function_name);
+	}
+	if (ZEND_FCI_INITIALIZED(validate_id_fci)) {
+		ZVAL_COPY(&new_handlers.ps_validate_sid, &validate_id_fci.function_name);
+	}
+	if (ZEND_FCI_INITIALIZED(update_timestamp_fci)) {
+		ZVAL_COPY(&new_handlers.ps_update_timestamp, &update_timestamp_fci.function_name);
+	}
+
 	/* remove shutdown function */
 	remove_user_shutdown_function("session_shutdown", strlen("session_shutdown"));
 
 	if (!PS(mod) || PS(mod) != &ps_mod_user) {
 		set_user_save_handler_ini();
+		if (EG(exception)) {
+			zend_object *exception = EG(exception);
+			EG(exception) = NULL;
+			php_session_release_user_handlers(&new_handlers);
+			if (EG(exception)) {
+				zend_exception_set_previous(EG(exception), exception);
+			} else {
+				EG(exception) = exception;
+			}
+			RETURN_THROWS();
+		}
 	}
 
-	/* Define mandatory handlers */
-	SESSION_SET_USER_HANDLER_PROCEDURAL(ps_open, open_fci);
-	SESSION_SET_USER_HANDLER_PROCEDURAL(ps_close, close_fci);
-	SESSION_SET_USER_HANDLER_PROCEDURAL(ps_read, read_fci);
-	SESSION_SET_USER_HANDLER_PROCEDURAL(ps_write, write_fci);
-	SESSION_SET_USER_HANDLER_PROCEDURAL(ps_destroy, destroy_fci);
-	SESSION_SET_USER_HANDLER_PROCEDURAL(ps_gc, gc_fci);
-
-	/* Check for optional handlers */
-	SESSION_SET_USER_HANDLER_PROCEDURAL_OPTIONAL(ps_create_sid, create_id_fci);
-	SESSION_SET_USER_HANDLER_PROCEDURAL_OPTIONAL(ps_validate_sid, validate_id_fci);
-	SESSION_SET_USER_HANDLER_PROCEDURAL_OPTIONAL(ps_update_timestamp, update_timestamp_fci);
-
-	PS(mod_user_uses_object_methods_as_handlers) = false;
+	php_session_install_user_handlers(&new_handlers, false);
+	if (EG(exception)) {
+		RETURN_THROWS();
+	}
 	RETURN_TRUE;
 }
 
