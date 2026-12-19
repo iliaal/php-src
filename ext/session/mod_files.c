@@ -638,8 +638,11 @@ PS_DESTROY_FUNC(files)
 PS_GC_FUNC(files)
 {
 	PS_FILES_DATA;
+	zend_string *basedir = zend_string_copy(data->basedir);
+	size_t dirdepth = data->dirdepth;
 
-	*nrdels = ps_files_cleanup_dir(data->basedir, maxlifetime, data->dirdepth);
+	*nrdels = ps_files_cleanup_dir(basedir, maxlifetime, dirdepth);
+	zend_string_release(basedir);
 
 	return *nrdels;
 }
