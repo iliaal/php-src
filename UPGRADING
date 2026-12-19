@@ -112,6 +112,12 @@ PHP 8.7 UPGRADE NOTES
     now emits a warning and leaves the setting unchanged. Previously such a
     value was appended to the Set-Cookie header verbatim, which let an
     application terminate one attribute and append further ones.
+  . The files session handler now fails to initialize when session.save_path
+    carries a directory depth or file mode that isn't a plain number in
+    range, or when the directory part is empty. Previously junk parsed as
+    zero, a negative depth became a huge one, an oversized mode wrapped
+    into range, and ";" put session files in the root directory. A directory
+    whose name contains ";" needs the full "depth;mode;directory" form.
 
 - Standard:
   . ini_get_all() now matches extension names case-insensitively using ASCII

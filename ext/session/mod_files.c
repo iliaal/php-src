@@ -396,7 +396,7 @@ PS_OPEN_FUNC(files)
 
 	/* split up input parameter */
 	last = used_save_path;
-	p = strchr(used_save_path, ';');
+	p = ZSTR_LEN(save_path) ? strchr(used_save_path, ';') : NULL;
 	while (p) {
 		argv[argc++] = last;
 		last = ++p;
@@ -406,23 +406,31 @@ PS_OPEN_FUNC(files)
 	argv[argc++] = last;
 
 	if (argc > 1) {
+		char *end;
 		errno = 0;
-		dirdepth = (size_t) ZEND_STRTOL(argv[0], NULL, 10);
-		if (errno == ERANGE) {
+		zend_long depth = ZEND_STRTOL(argv[0], &end, 10);
+		if (errno == ERANGE || end == argv[0] || *end != ';' || depth < 0) {
 			php_error(E_WARNING, "The first parameter in session.save_path is invalid");
 			return FAILURE;
 		}
+		dirdepth = (size_t) depth;
 	}
 
 	if (argc > 2) {
+		char *end;
 		errno = 0;
-		filemode = (int)ZEND_STRTOL(argv[1], NULL, 8);
-		if (errno == ERANGE || filemode < 0 || filemode > 07777) {
+		zend_long mode = ZEND_STRTOL(argv[1], &end, 8);
+		if (errno == ERANGE || end == argv[1] || *end != ';' || mode < 0 || mode > 07777) {
 			php_error(E_WARNING, "The second parameter in session.save_path is invalid");
 			return FAILURE;
 		}
+		filemode = (int) mode;
 	}
 	used_save_path = argv[argc - 1];
+	if (*used_save_path == '\0') {
+		php_error(E_WARNING, "The directory in session.save_path is invalid");
+		return FAILURE;
+	}
 
 	data = ecalloc(1, sizeof(*data));
 
