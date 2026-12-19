@@ -137,9 +137,26 @@ static void free_cols(pdo_stmt_t *stmt, pdo_odbc_stmt *S)
 	}
 }
 
-static void odbc_free_out_buffer(zval *el)
+static void odbc_free_param(pdo_odbc_param *P)
 {
-	efree(Z_PTR_P(el));
+	if (P->outbuf) {
+		efree(P->outbuf);
+	}
+	efree(P);
+}
+
+static void odbc_free_retired_param(zval *el)
+{
+	odbc_free_param(Z_PTR_P(el));
+}
+
+static void odbc_free_retired_params(pdo_odbc_stmt *S)
+{
+	if (S->retired_params) {
+		zend_hash_destroy(S->retired_params);
+		FREE_HASHTABLE(S->retired_params);
+		S->retired_params = NULL;
+	}
 }
 
 static int odbc_stmt_dtor(pdo_stmt_t *stmt)
@@ -162,10 +179,7 @@ static int odbc_stmt_dtor(pdo_stmt_t *stmt)
 	if (S->convbuf) {
 		efree(S->convbuf);
 	}
-	if (S->out_buffers) {
-		zend_hash_destroy(S->out_buffers);
-		FREE_HASHTABLE(S->out_buffers);
-	}
+	odbc_free_retired_params(S);
 	efree(S);
 
 	return 1;
@@ -181,6 +195,7 @@ static bool odbc_bind_param(pdo_stmt_t *stmt, struct pdo_bound_param_data *param
 		return true;
 	}
 
+	P->bound = 1;
 	rc = SQLBindParameter(S->stmt, (SQLUSMALLINT) param->paramno+1,
 			P->paramtype, P->ctype, P->sqltype, P->precision, P->scale,
 			P->paramtype == SQL_PARAM_INPUT ?
@@ -214,6 +229,7 @@ static int odbc_stmt_execute(pdo_stmt_t *stmt)
 			pdo_odbc_stmt_error("SQLFreeStmt: SQL_RESET_PARAMS");
 			return 0;
 		}
+		odbc_free_retired_params(S);
 		if (stmt->bound_params) {
 			struct pdo_bound_param_data *param;
 
@@ -367,7 +383,15 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 			case PDO_PARAM_EVT_FREE:
 				P = param->driver_data;
 				if (P) {
-					efree(P);
+					if (P->bound) {
+						if (!S->retired_params) {
+							ALLOC_HASHTABLE(S->retired_params);
+							zend_hash_init(S->retired_params, HT_MIN_SIZE, NULL, odbc_free_retired_param, false);
+						}
+						zend_hash_next_index_insert_ptr(S->retired_params, P);
+					} else {
+						odbc_free_param(P);
+					}
 				}
 				S->params_dirty = true;
 				break;
@@ -423,6 +447,7 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 				P->len = 0; /* is re-populated each EXEC_PRE */
 				P->outbuflen = 0;
 				P->outbuf = NULL;
+				P->bound = 0;
 
 				P->is_unicode = pdo_odbc_sqltype_is_unicode(S, sqltype);
 				if (P->is_unicode) {
@@ -447,11 +472,6 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 						}
 						P->outbuf = emalloc(P->len + (P->is_unicode ? 2:1));
 						P->outbuflen = P->len;
-						if (!S->out_buffers) {
-							ALLOC_HASHTABLE(S->out_buffers);
-							zend_hash_init(S->out_buffers, HT_MIN_SIZE, NULL, odbc_free_out_buffer, false);
-						}
-						zend_hash_next_index_insert_ptr(S->out_buffers, P->outbuf);
 					}
 				}
 
