@@ -38,7 +38,7 @@ array(3) {
   float(123.456)
 }
 bool(true)
-array(4) {
+array(3) {
   ["foo"]=>
   &array(3) {
     [0]=>
@@ -48,8 +48,6 @@ array(4) {
     [2]=>
     int(3)
   }
-  ["bar"]=>
-  string(12) "Hello World!"
   ["guff"]=>
   &array(3) {
     [0]=>

@@ -112,6 +112,12 @@ PHP 8.7 UPGRADE NOTES
     now emits a warning and leaves the setting unchanged. Previously such a
     value was appended to the Set-Cookie header verbatim, which let an
     application terminate one attribute and append further ones.
+  . session_decode() now reinitializes $_SESSION for every serializer.
+    With php and php_binary, keys absent from the decoded data previously
+    survived, and decoding an empty string left the session unchanged;
+    php_serialize already replaced the session. A reference to $_SESSION
+    taken before the call keeps the old array, as it already did with
+    php_serialize.
 
 - Standard:
   . ini_get_all() now matches extension names case-insensitively using ASCII
