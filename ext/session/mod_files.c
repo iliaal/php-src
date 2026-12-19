@@ -88,13 +88,16 @@
 #endif
 
 typedef struct {
-	zend_string *last_key;
 	zend_string *basedir;
+	HashTable files;
 	size_t dirdepth;
-	size_t st_size;
 	int filemode;
-	int fd;
 } ps_files;
+
+typedef struct {
+	int fd;
+	uint32_t refcount;
+} ps_files_file;
 
 const ps_module ps_mod_files = {
 	/* New save handlers MUST use PS_MOD_UPDATE_TIMESTAMP macro */
@@ -133,55 +136,70 @@ ZEND_ATTRIBUTE_NONNULL static char *ps_files_path_create(char *buf, size_t bufle
 # define O_BINARY 0
 #endif
 
-static void ps_files_close(ps_files *data)
+static void ps_files_release_file(ps_files_file *file)
 {
-	if (data->fd != -1) {
+	if (--file->refcount > 0) {
+		return;
+	}
+	int fd = file->fd;
+	efree(file);
 #ifdef PHP_WIN32
 		/* On Win32 locked files that are closed without being explicitly unlocked
 		   will be unlocked only when "system resources become available". */
-		flock(data->fd, LOCK_UN);
+	flock(fd, LOCK_UN);
 #endif
-		close(data->fd);
-		data->fd = -1;
-	}
+	close(fd);
 }
 
-static void ps_files_open(ps_files *data, /* const */ zend_string *key)
+static void ps_files_close_fd(zval *zv)
+{
+	ps_files_release_file(Z_PTR_P(zv));
+}
+
+static int ps_files_open(ps_files *data, zend_string *key)
 {
 	char buf[MAXPATHLEN];
-#ifndef PHP_WIN32
-	struct stat sbuf = {0};
-#endif
+	zend_stat_t sbuf = {0};
 	int ret;
 
-	if (data->fd < 0 || !data->last_key || !zend_string_equals(key, data->last_key)) {
-		if (data->last_key) {
-			zend_string_release_ex(data->last_key, /* persistent */ false);
-			data->last_key = NULL;
+	const zval *cached = zend_hash_find(&data->files, key);
+	if (cached) {
+#ifndef PHP_WIN32
+		if (zend_fstat(((ps_files_file *) Z_PTR_P(cached))->fd, &sbuf) || sbuf.st_nlink == 0) {
+			zend_hash_del(&data->files, key);
+		} else {
+			return ((ps_files_file *) Z_PTR_P(cached))->fd;
 		}
+#else
+		return ((ps_files_file *) Z_PTR_P(cached))->fd;
+#endif
+	}
 
-		ps_files_close(data);
+	if (php_session_valid_key_ex(key) == FAILURE) {
+		php_error_docref(NULL, E_WARNING, "Session ID is too long or contains illegal characters. Only the A-Z, a-z, 0-9, \"-\", and \",\" characters are allowed");
+		return -1;
+	}
 
-		if (php_session_valid_key_ex(key) == FAILURE) {
-			php_error_docref(NULL, E_WARNING, "Session ID is too long or contains illegal characters. Only the A-Z, a-z, 0-9, \"-\", and \",\" characters are allowed");
-			return;
-		}
-
-		if (!ps_files_path_create(buf, sizeof(buf), data, key)) {
-			php_error_docref(NULL, E_WARNING, "Failed to create session data file path. Too short session ID, invalid save_path or path length exceeds %d characters", MAXPATHLEN);
-			return;
-		}
-
-		data->last_key = zend_string_copy(key);
+	if (!ps_files_path_create(buf, sizeof(buf), data, key)) {
+		php_error_docref(NULL, E_WARNING, "Failed to create session data file path. Too short session ID, invalid save_path or path length exceeds %d characters", MAXPATHLEN);
+		return -1;
+	}
 
 		/* O_NOFOLLOW to prevent us from following evil symlinks */
-		int flags = O_CREAT | O_RDWR | O_BINARY | O_NOFOLLOW;
+	int flags = O_CREAT | O_RDWR | O_BINARY | O_NOFOLLOW;
 #ifdef O_CLOEXEC
-		flags |= O_CLOEXEC;
+	flags |= O_CLOEXEC;
 #endif
-		data->fd = VCWD_OPEN_MODE(buf, flags, data->filemode);
+	ps_files_file *file = ecalloc(1, sizeof(*file));
+	int fd = VCWD_OPEN_MODE(buf, flags, data->filemode);
 
-		if (data->fd != -1) {
+	if (fd == -1) {
+		int err = errno;
+		efree(file);
+		php_error_docref(NULL, E_WARNING, "open(%s, O_RDWR) failed: %s (%d)", buf, strerror(err), err);
+		return -1;
+	}
+
 #ifndef PHP_WIN32
 			/* check that this session file was created by us or root – we
 			   don't want to end up accepting the sessions of another webapp
@@ -191,52 +209,94 @@ static void ps_files_open(ps_files *data, /* const */ zend_string *key)
 			   accessed by backend with root permissions to execute some system tasks.
 
 			   */
-			if (zend_fstat(data->fd, &sbuf) || (sbuf.st_uid != 0 && sbuf.st_uid != getuid() && sbuf.st_uid != geteuid() && getuid() != 0)) {
-				close(data->fd);
-				data->fd = -1;
-				php_error_docref(NULL, E_WARNING, "Session data file is not created by your uid");
-				return;
-			}
+	if (zend_fstat(fd, &sbuf) || (sbuf.st_uid != 0 && sbuf.st_uid != getuid() && sbuf.st_uid != geteuid() && getuid() != 0)) {
+		close(fd);
+		efree(file);
+		php_error_docref(NULL, E_WARNING, "Session data file is not created by your uid");
+		return -1;
+	}
 #endif
-			do {
-				ret = flock(data->fd, LOCK_EX);
-			} while (ret == -1 && errno == EINTR);
+#ifdef PHP_WIN32
+	bool have_identity = zend_fstat(fd, &sbuf) == 0;
+#else
+	bool have_identity = true;
+#endif
+	if (have_identity && sbuf.st_ino != 0) {
+		ps_files_file *open_file;
+		ZEND_HASH_FOREACH_PTR(&data->files, open_file) {
+			zend_stat_t open_sbuf = {0};
+			if (zend_fstat(open_file->fd, &open_sbuf) == 0
+					&& open_sbuf.st_dev == sbuf.st_dev && open_sbuf.st_ino == sbuf.st_ino) {
+				close(fd);
+				efree(file);
+				file = open_file;
+				file->refcount++;
+				goto insert;
+			}
+		} ZEND_HASH_FOREACH_END();
+	}
+
+	file->fd = fd;
+	file->refcount = 1;
+	do {
+		ret = flock(fd, LOCK_EX);
+	} while (ret == -1 && errno == EINTR);
+
+	if (ret == -1) {
+		int err = errno;
+		close(fd);
+		efree(file);
+		php_error_docref(NULL, E_WARNING, "Failed to lock session data file '%s': %s (%d)", buf, strerror(err), err);
+		return -1;
+	}
 
 #if defined(F_SETFD) && !defined(O_CLOEXEC)
 # ifndef FD_CLOEXEC
 #  define FD_CLOEXEC 1
 # endif
-			if (fcntl(data->fd, F_SETFD, FD_CLOEXEC)) {
-				php_error_docref(NULL, E_WARNING, "fcntl(%d, F_SETFD, FD_CLOEXEC) failed: %s (%d)", data->fd, strerror(errno), errno);
-			}
-#endif
-		} else {
-			php_error_docref(NULL, E_WARNING, "open(%s, O_RDWR) failed: %s (%d)", buf, strerror(errno), errno);
-		}
+	if (fcntl(fd, F_SETFD, FD_CLOEXEC)) {
+		int err = errno;
+		close(fd);
+		efree(file);
+		php_error_docref(NULL, E_WARNING, "fcntl(%d, F_SETFD, FD_CLOEXEC) failed: %s (%d)", fd, strerror(err), err);
+		return -1;
 	}
+#endif
+
+insert:;
+	bool bailout = false;
+	zval zv;
+	ZVAL_PTR(&zv, file);
+	zend_try {
+		zend_hash_update(&data->files, key, &zv);
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
+	if (bailout) {
+		ps_files_release_file(file);
+		zend_bailout();
+	}
+	return file->fd;
 }
 
 static zend_result ps_files_write(ps_files *data, zend_string *key, zend_string *val)
 {
 	size_t n = 0;
 
-	/* PS(id) may be changed by calling session_regenerate_id().
-	   Re-initialization should be tried here. ps_files_open() checks
-	   data->last_key and reopen when it is needed. */
-	ps_files_open(data, key);
-	if (data->fd < 0) {
+	int fd = ps_files_open(data, key);
+	if (fd < 0) {
 		return FAILURE;
 	}
 
-	if (ftruncate(data->fd, 0) != 0) {
+	if (ftruncate(fd, 0) != 0) {
 		php_error_docref(NULL, E_WARNING, "ftruncate() failed: %s (%d)", strerror(errno), errno);
 		return FAILURE;
 	}
 
 #ifdef HAVE_PWRITE
-	n = pwrite(data->fd, ZSTR_VAL(val), ZSTR_LEN(val), 0);
+	n = pwrite(fd, ZSTR_VAL(val), ZSTR_LEN(val), 0);
 #else
-	lseek(data->fd, 0, SEEK_SET);
+	lseek(fd, 0, SEEK_SET);
 #ifdef PHP_WIN32
 	{
 		unsigned int to_write = SESS_FILE_BUF_SIZE(ZSTR_LEN(val));
@@ -244,7 +304,7 @@ static zend_result ps_files_write(ps_files *data, zend_string *key, zend_string 
 		int wrote;
 
 		do {
-			wrote = _write(data->fd, buf, to_write);
+			wrote = _write(fd, buf, to_write);
 
 			n += wrote;
 			buf = wrote > -1 ? buf + wrote : 0;
@@ -253,7 +313,7 @@ static zend_result ps_files_write(ps_files *data, zend_string *key, zend_string 
 		} while (wrote > 0);
 	}
 #else
-	n = write(data->fd, ZSTR_VAL(val), ZSTR_LEN(val));
+	n = write(fd, ZSTR_VAL(val), ZSTR_LEN(val));
 #endif
 #endif
 
@@ -426,7 +486,7 @@ PS_OPEN_FUNC(files)
 
 	data = ecalloc(1, sizeof(*data));
 
-	data->fd = -1;
+	zend_hash_init(&data->files, 8, NULL, ps_files_close_fd, false);
 	data->dirdepth = dirdepth;
 	data->filemode = filemode;
 	data->basedir = zend_string_init(used_save_path, strlen(used_save_path), /* persistent */ false);
@@ -453,12 +513,7 @@ PS_CLOSE_FUNC(files)
 {
 	PS_FILES_DATA;
 
-	ps_files_close(data);
-
-	if (data->last_key) {
-		zend_string_release_ex(data->last_key, /* persistent */ false);
-		data->last_key = NULL;
-	}
+	zend_hash_destroy(&data->files);
 
 	zend_string_release_ex(data->basedir, /* persistent */ false);
 	efree(data);
@@ -483,16 +538,14 @@ PS_READ_FUNC(files)
 	zend_stat_t sbuf = {0};
 	PS_FILES_DATA;
 
-	ps_files_open(data, key);
-	if (data->fd < 0) {
+	int fd = ps_files_open(data, key);
+	if (fd < 0) {
 		return FAILURE;
 	}
 
-	if (zend_fstat(data->fd, &sbuf)) {
+	if (zend_fstat(fd, &sbuf)) {
 		return FAILURE;
 	}
-
-	data->st_size = sbuf.st_size;
 
 	if (sbuf.st_size == 0) {
 		*val = ZSTR_EMPTY_ALLOC();
@@ -502,9 +555,9 @@ PS_READ_FUNC(files)
 	*val = zend_string_alloc(sbuf.st_size, false);
 
 #ifdef HAVE_PREAD
-	n = pread(data->fd, ZSTR_VAL(*val), ZSTR_LEN(*val), 0);
+	n = pread(fd, ZSTR_VAL(*val), ZSTR_LEN(*val), 0);
 #else
-	lseek(data->fd, 0, SEEK_SET);
+	lseek(fd, 0, SEEK_SET);
 #ifdef PHP_WIN32
 	{
 		unsigned int to_read = SESS_FILE_BUF_SIZE(ZSTR_LEN(*val));
@@ -512,7 +565,7 @@ PS_READ_FUNC(files)
 		int read_in;
 
 		do {
-			read_in = _read(data->fd, buf, to_read);
+			read_in = _read(fd, buf, to_read);
 
 			n += read_in;
 			buf = read_in > -1 ? buf + read_in : 0;
@@ -522,7 +575,7 @@ PS_READ_FUNC(files)
 
 	}
 #else
-	n = read(data->fd, ZSTR_VAL(*val), ZSTR_LEN(*val));
+	n = read(fd, ZSTR_VAL(*val), ZSTR_LEN(*val));
 #endif
 #endif
 
@@ -609,15 +662,13 @@ PS_DESTROY_FUNC(files)
 		return FAILURE;
 	}
 
-	if (data->fd != -1) {
-		ps_files_close(data);
+	zend_hash_del(&data->files, key);
 
-		if (VCWD_UNLINK(buf) == -1) {
+	if (VCWD_UNLINK(buf) == -1) {
 			/* This is a little safety check for instances when we are dealing with a regenerated session
 			 * that was not yet written to disk. */
-			if (!VCWD_ACCESS(buf, F_OK)) {
-				return FAILURE;
-			}
+		if (!VCWD_ACCESS(buf, F_OK)) {
+			return FAILURE;
 		}
 	}
 
