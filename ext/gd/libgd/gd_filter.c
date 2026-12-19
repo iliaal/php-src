@@ -152,6 +152,8 @@ gdImagePixelate(gdImagePtr im, int block_size, const unsigned int mode)
     } else if (block_size == 1) {
         return 1;
     }
+    int alpha_blending = im->alphaBlendingFlag;
+    gdImageAlphaBlending(im, gdEffectReplace);
     switch (mode) {
     case GD_PIXELATE_UPPERLEFT:
         for (y = 0; y < im->sy; y += block_size) {
@@ -194,8 +196,10 @@ gdImagePixelate(gdImagePtr im, int block_size, const unsigned int mode)
         }
         break;
     default:
+        gdImageAlphaBlending(im, alpha_blending);
         return 0;
     }
+    gdImageAlphaBlending(im, alpha_blending);
     return 1;
 }
 
@@ -220,6 +224,8 @@ BGD_DECLARE(int) gdImageNegate(gdImagePtr src)
     if (src == NULL) {
         return 0;
     }
+    int alpha_blending = src->alphaBlendingFlag;
+    gdImageAlphaBlending(src, gdEffectReplace);
 
     f = GET_PIXEL_FUNCTION(src);
 
@@ -238,6 +244,7 @@ BGD_DECLARE(int) gdImageNegate(gdImagePtr src)
             gdImageSetPixel(src, x, y, new_pxl);
         }
     }
+    gdImageAlphaBlending(src, alpha_blending);
     return 1;
 }
 
@@ -322,8 +329,11 @@ BGD_DECLARE(int) gdImageBrightness(gdImagePtr src, int brightness)
     if (src == NULL || (brightness < -255 || brightness > 255)) {
         return 0;
     }
+    int alpha_blending = src->alphaBlendingFlag;
+    gdImageAlphaBlending(src, gdEffectReplace);
 
     if (brightness == 0) {
+        gdImageAlphaBlending(src, alpha_blending);
         return 1;
     }
 
@@ -353,6 +363,7 @@ BGD_DECLARE(int) gdImageBrightness(gdImagePtr src, int brightness)
             gdImageSetPixel(src, x, y, new_pxl);
         }
     }
+    gdImageAlphaBlending(src, alpha_blending);
     return 1;
 }
 
@@ -385,6 +396,8 @@ BGD_DECLARE(int) gdImageContrast(gdImagePtr src, double contrast)
     if (src == NULL) {
         return 0;
     }
+    int alpha_blending = src->alphaBlendingFlag;
+    gdImageAlphaBlending(src, gdEffectReplace);
 
     f = GET_PIXEL_FUNCTION(src);
 
@@ -429,6 +442,7 @@ BGD_DECLARE(int) gdImageContrast(gdImagePtr src, double contrast)
             gdImageSetPixel(src, x, y, new_pxl);
         }
     }
+    gdImageAlphaBlending(src, alpha_blending);
     return 1;
 }
 
@@ -460,6 +474,8 @@ gdImageColor(gdImagePtr src, const int red, const int green, const int blue, con
     if (src == NULL) {
         return 0;
     }
+    int alpha_blending = src->alphaBlendingFlag;
+    gdImageAlphaBlending(src, gdEffectReplace);
 
     f = GET_PIXEL_FUNCTION(src);
 
@@ -490,6 +506,7 @@ gdImageColor(gdImagePtr src, const int red, const int green, const int blue, con
             gdImageSetPixel(src, x, y, new_pxl);
         }
     }
+    gdImageAlphaBlending(src, alpha_blending);
     return 1;
 }
 
@@ -529,18 +546,23 @@ gdImageConvolution(gdImagePtr src, float filter[3][3], float filter_div, float o
     if (src == NULL) {
         return 0;
     }
+    int alpha_blending = src->alphaBlendingFlag;
+    gdImageAlphaBlending(src, gdEffectReplace);
 
     /* We need the orinal image with each safe neoghb. pixel */
     srcback = gdImageCreateTrueColor(src->sx, src->sy);
     if (srcback == NULL) {
+        gdImageAlphaBlending(src, alpha_blending);
         return 0;
     }
 
     gdImageSaveAlpha(srcback, 1);
-    new_pxl = gdImageColorAllocateAlpha(srcback, 0, 0, 0, 127);
-    gdImageFill(srcback, 0, 0, new_pxl);
-
-    gdImageCopy(srcback, src, 0, 0, 0, 0, src->sx, src->sy);
+    gdImageAlphaBlending(srcback, gdEffectReplace);
+    for (y = 0; y < src->sy; y++) {
+        for (x = 0; x < src->sx; x++) {
+            gdImageSetPixel(srcback, x, y, gdImageGetTrueColorPixel(src, x, y));
+        }
+    }
 
     f = GET_PIXEL_FUNCTION(src);
 
@@ -577,6 +599,7 @@ gdImageConvolution(gdImagePtr src, float filter[3][3], float filter_div, float o
         }
     }
     gdImageDestroy(srcback);
+    gdImageAlphaBlending(src, alpha_blending);
     return 1;
 }
 
