@@ -152,6 +152,9 @@ gdImagePixelate(gdImagePtr im, int block_size, const unsigned int mode)
     } else if (block_size == 1) {
         return 1;
     }
+    if (block_size > im->sx && block_size > im->sy) {
+        block_size = im->sx > im->sy ? im->sx : im->sy;
+    }
     switch (mode) {
     case GD_PIXELATE_UPPERLEFT:
         for (y = 0; y < im->sy; y += block_size) {
@@ -166,18 +169,20 @@ gdImagePixelate(gdImagePtr im, int block_size, const unsigned int mode)
     case GD_PIXELATE_AVERAGE:
         for (y = 0; y < im->sy; y += block_size) {
             for (x = 0; x < im->sx; x += block_size) {
-                int a, r, g, b, c;
-                int total;
+                long long a, r, g, b;
+                int c;
+                long long total;
                 int cx, cy;
+                int x1 = x > im->cx1 ? x : im->cx1;
+                int y1 = y > im->cy1 ? y : im->cy1;
+                int x2 = x + block_size - 1 < im->cx2 ? x + block_size - 1 : im->cx2;
+                int y2 = y + block_size - 1 < im->cy2 ? y + block_size - 1 : im->cy2;
 
                 a = r = g = b = c = total = 0;
                 /* sampling */
-                for (cy = 0; cy < block_size; cy++) {
-                    for (cx = 0; cx < block_size; cx++) {
-                        if (!gdImageBoundsSafe(im, x + cx, y + cy)) {
-                            continue;
-                        }
-                        c = gdImageGetPixel(im, x + cx, y + cy);
+                for (cy = y1; cy <= y2; cy++) {
+                    for (cx = x1; cx <= x2; cx++) {
+                        c = gdImageGetPixel(im, cx, cy);
                         a += gdImageAlpha(im, c);
                         r += gdImageRed(im, c);
                         g += gdImageGreen(im, c);
@@ -187,7 +192,7 @@ gdImagePixelate(gdImagePtr im, int block_size, const unsigned int mode)
                 }
                 /* drawing */
                 if (total > 0) {
-                    c = gdImageColorResolveAlpha(im, r / total, g / total, b / total, a / total);
+                    c = gdImageColorResolveAlpha(im, (int)(r / total), (int)(g / total), (int)(b / total), (int)(a / total));
                     gdImageFilledRectangle(im, x, y, x + block_size - 1, y + block_size - 1, c);
                 }
             }
