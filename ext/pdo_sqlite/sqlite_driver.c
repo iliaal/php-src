@@ -96,10 +96,14 @@ static void pdo_sqlite_fetch_error_func(pdo_dbh_t *dbh, pdo_stmt_t *stmt, zval *
 static void pdo_sqlite_cleanup_callbacks(pdo_sqlite_db_handle *H)
 {
 	struct pdo_sqlite_func *func;
+	struct pdo_sqlite_func *funcs = H->funcs;
+	struct pdo_sqlite_collation *collations = H->collations;
+	H->funcs = NULL;
+	H->collations = NULL;
 
-	while (H->funcs) {
-		func = H->funcs;
-		H->funcs = func->next;
+	while (funcs) {
+		func = funcs;
+		funcs = func->next;
 
 		if (H->db) {
 			/* delete the function from the handle */
@@ -124,10 +128,10 @@ static void pdo_sqlite_cleanup_callbacks(pdo_sqlite_db_handle *H)
 		efree(func);
 	}
 
-	while (H->collations) {
+	while (collations) {
 		struct pdo_sqlite_collation *collation;
-		collation = H->collations;
-		H->collations = collation->next;
+		collation = collations;
+		collations = collation->next;
 
 		if (H->db) {
 			/* delete the collation from the handle */
@@ -698,13 +702,195 @@ static const zend_function_entry *get_driver_methods(pdo_dbh_t *dbh, int kind)
 	}
 }
 
+static bool pdo_sqlite_drop_temp_objects(sqlite3 *db)
+{
+	while (true) {
+		sqlite3_stmt *stmt;
+		int rc = sqlite3_prepare_v2(db,
+			"SELECT type, name FROM temp.sqlite_master "
+			"WHERE substr(name, 1, 7) <> 'sqlite_' "
+			"AND type IN ('trigger', 'view', 'table') "
+			"ORDER BY CASE type WHEN 'trigger' THEN 0 WHEN 'view' THEN 1 ELSE 2 END LIMIT 1",
+			-1, &stmt, NULL);
+		if (rc != SQLITE_OK) {
+			return false;
+		}
+		rc = sqlite3_step(stmt);
+		if (rc == SQLITE_DONE) {
+			sqlite3_finalize(stmt);
+			return true;
+		}
+		if (rc != SQLITE_ROW) {
+			sqlite3_finalize(stmt);
+			return false;
+		}
+		char *type = estrdup((const char *) sqlite3_column_text(stmt, 0));
+		char *name = estrdup((const char *) sqlite3_column_text(stmt, 1));
+		sqlite3_finalize(stmt);
+		const char *keyword = strcmp(type, "trigger") == 0 ? "TRIGGER"
+			: strcmp(type, "view") == 0 ? "VIEW" : "TABLE";
+		char *sql = sqlite3_mprintf("DROP %s IF EXISTS temp.\"%w\"", keyword, name);
+		efree(type);
+		efree(name);
+		if (!sql) {
+			return false;
+		}
+		rc = sqlite3_exec(db, sql, NULL, NULL, NULL);
+		sqlite3_free(sql);
+		if (rc != SQLITE_OK) {
+			return false;
+		}
+	}
+}
+
+static bool pdo_sqlite_clear_temp_internal_tables(sqlite3 *db)
+{
+	for (int offset = 0; ; offset++) {
+		sqlite3_stmt *stmt;
+		char *query = sqlite3_mprintf(
+			"SELECT name FROM temp.sqlite_master WHERE type = 'table' "
+			"AND substr(name, 1, 7) = 'sqlite_' ORDER BY name LIMIT 1 OFFSET %d", offset);
+		if (!query) {
+			return false;
+		}
+		int rc = sqlite3_prepare_v2(db, query, -1, &stmt, NULL);
+		sqlite3_free(query);
+		if (rc != SQLITE_OK) {
+			return false;
+		}
+		rc = sqlite3_step(stmt);
+		if (rc == SQLITE_DONE) {
+			sqlite3_finalize(stmt);
+			return true;
+		}
+		if (rc != SQLITE_ROW) {
+			sqlite3_finalize(stmt);
+			return false;
+		}
+		char *name = estrdup((const char *) sqlite3_column_text(stmt, 0));
+		sqlite3_finalize(stmt);
+		char *sql = sqlite3_mprintf("DELETE FROM temp.\"%w\"", name);
+		efree(name);
+		if (!sql) {
+			return false;
+		}
+		rc = sqlite3_exec(db, sql, NULL, NULL, NULL);
+		sqlite3_free(sql);
+		if (rc != SQLITE_OK) {
+			return false;
+		}
+	}
+}
+
+static bool pdo_sqlite_detach_databases(sqlite3 *db)
+{
+	while (true) {
+		sqlite3_stmt *stmt;
+		if (sqlite3_prepare_v2(db, "PRAGMA database_list", -1, &stmt, NULL) != SQLITE_OK) {
+			return false;
+		}
+		char *name = NULL;
+		int rc;
+		while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+			const char *candidate = (const char *) sqlite3_column_text(stmt, 1);
+			if (candidate && strcmp(candidate, "main") != 0 && strcmp(candidate, "temp") != 0) {
+				name = estrdup(candidate);
+				break;
+			}
+		}
+		sqlite3_finalize(stmt);
+		if (!name) {
+			return rc == SQLITE_DONE;
+		}
+		char *sql = sqlite3_mprintf("DETACH DATABASE \"%w\"", name);
+		efree(name);
+		if (!sql) {
+			return false;
+		}
+		rc = sqlite3_exec(db, sql, NULL, NULL, NULL);
+		sqlite3_free(sql);
+		if (rc != SQLITE_OK) {
+			return false;
+		}
+	}
+}
+
+static bool pdo_sqlite_foreign_keys_enabled(sqlite3 *db, bool *enabled)
+{
+	sqlite3_stmt *stmt;
+	if (sqlite3_prepare_v2(db, "PRAGMA foreign_keys", -1, &stmt, NULL) != SQLITE_OK) {
+		return false;
+	}
+	int rc = sqlite3_step(stmt);
+	if (rc == SQLITE_ROW) {
+		*enabled = sqlite3_column_int(stmt, 0) != 0;
+	}
+	sqlite3_finalize(stmt);
+	return rc == SQLITE_ROW;
+}
+
+static bool pdo_sqlite_reset_connection(pdo_dbh_t *dbh)
+{
+	pdo_sqlite_db_handle *H = (pdo_sqlite_db_handle *) dbh->driver_data;
+	pdo_sqlite_cleanup_callbacks(H);
+	if (dbh->refcount > 2) {
+		return true;
+	}
+	if (H->extension_loaded) {
+		return false;
+	}
+	if (!sqlite3_get_autocommit(H->db)
+			&& sqlite3_exec(H->db, "ROLLBACK", NULL, NULL, NULL) != SQLITE_OK) {
+		return false;
+	}
+	bool foreign_keys = false;
+	if (!pdo_sqlite_foreign_keys_enabled(H->db, &foreign_keys)) {
+		return false;
+	}
+	if (foreign_keys && sqlite3_exec(H->db, "PRAGMA foreign_keys = OFF", NULL, NULL, NULL) != SQLITE_OK) {
+		return false;
+	}
+	bool reset = pdo_sqlite_drop_temp_objects(H->db)
+		&& pdo_sqlite_clear_temp_internal_tables(H->db)
+		&& pdo_sqlite_detach_databases(H->db);
+	if (foreign_keys && sqlite3_exec(H->db, "PRAGMA foreign_keys = ON", NULL, NULL, NULL) != SQLITE_OK) {
+		reset = false;
+	}
+	if (!reset) {
+		return false;
+	}
+#if SQLITE_VERSION_NUMBER >= 3018000
+	sqlite3_set_last_insert_rowid(H->db, 0);
+#endif
+	H->einfo.errcode = 0;
+	if (H->einfo.errmsg) {
+		pefree(H->einfo.errmsg, dbh->is_persistent);
+		H->einfo.errmsg = NULL;
+	}
+	strncpy(dbh->error_code, PDO_ERR_NONE, sizeof(dbh->error_code));
+	return true;
+}
+
+static zend_result pdo_sqlite_check_liveness(pdo_dbh_t *dbh)
+{
+	pdo_sqlite_db_handle *H = (pdo_sqlite_db_handle *) dbh->driver_data;
+	return H && H->db && !H->reset_failed ? SUCCESS : FAILURE;
+}
+
 static void pdo_sqlite_request_shutdown(pdo_dbh_t *dbh)
 {
 	pdo_sqlite_db_handle *H = (pdo_sqlite_db_handle *)dbh->driver_data;
-	/* unregister functions, so that they don't linger for the next
-	 * request */
-	if (H) {
-		pdo_sqlite_cleanup_callbacks(H);
+	if (H && H->db && !pdo_sqlite_reset_connection(dbh)) {
+		H->reset_failed = 1;
+#ifdef HAVE_SQLITE3_CLOSE_V2
+		if (sqlite3_close_v2(H->db) == SQLITE_OK) {
+			H->db = NULL;
+		}
+#else
+		if (sqlite3_close(H->db) == SQLITE_OK) {
+			H->db = NULL;
+		}
+#endif
 	}
 }
 
@@ -747,7 +933,7 @@ static const struct pdo_dbh_methods sqlite_methods = {
 	pdo_sqlite_last_insert_id,
 	pdo_sqlite_fetch_error_func,
 	pdo_sqlite_get_attribute,
-	NULL,	/* check_liveness: not needed */
+	pdo_sqlite_check_liveness,
 	get_driver_methods,
 	pdo_sqlite_request_shutdown,
 	pdo_sqlite_in_transaction,
