@@ -196,6 +196,11 @@ PHP                                                                        NEWS
   . Fixed PDOStatement::fetchColumn(), bindColumn(), setFetchMode() and
     fetchAll() wrapping column numbers above the int range. (Kamil Tekiela)
 
+- PDO_ODBC:
+  . Fixed a use-after-free when a stream wrapper callback dropped or
+    replaced a bound parameter during execute().
+    (Ilia Alshanetsky)
+
 - PDO_PGSQL:
   . Improved performance of the SQL parser that handles placeholders.
     (brainexe)
