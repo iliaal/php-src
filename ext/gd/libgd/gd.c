@@ -3463,62 +3463,71 @@ gdImageCopyResampled(gdImagePtr dst, gdImagePtr src, int dstX, int dstY, int src
     if (!gdImageClipCopyResized(dst, &dstX, &dstY, &dstW, &dstH, &srcX, &srcY, &srcW, &srcH)) {
         return;
     }
+    if (srcW <= 0 || srcH <= 0) {
+        return;
+    }
     for (y = dstY; (y < dstY + dstH); y++) {
         for (x = dstX; (x < dstX + dstW); x++) {
-            float sy1, sy2, sx1, sx2;
-            float sx, sy;
-            float spixels = 0.0;
-            float red = 0.0, green = 0.0, blue = 0.0, alpha = 0.0;
-            float alpha_factor, alpha_sum = 0.0, contrib_sum = 0.0;
-            sy1 = ((float)(y - dstY)) * (float)srcH / (float)dstH;
-            sy2 = ((float)(y + 1 - dstY)) * (float)srcH / (float)dstH;
-            sy = sy1;
-            do {
-                float yportion;
-                if (floorf(sy) == floorf(sy1)) {
-                    yportion = 1.0 - (sy - floorf(sy));
-                    if (yportion > sy2 - sy1) {
-                        yportion = sy2 - sy1;
-                    }
-                    sy = floorf(sy);
-                } else if (sy == floorf(sy2)) {
-                    yportion = sy2 - floorf(sy2);
-                } else {
-                    yportion = 1.0;
-                }
-                sx1 = ((float)(x - dstX)) * (float)srcW / dstW;
-                sx2 = ((float)(x + 1 - dstX)) * (float)srcW / dstW;
-                sx = sx1;
-                do {
-                    float xportion;
-                    float pcontribution;
-                    int p;
-                    if (floorf(sx) == floorf(sx1)) {
-                        xportion = 1.0 - (sx - floorf(sx));
-                        if (xportion > sx2 - sx1) {
-                            xportion = sx2 - sx1;
-                        }
-                        sx = floorf(sx);
-                    } else if (sx == floorf(sx2)) {
-                        xportion = sx2 - floorf(sx2);
-                    } else {
-                        xportion = 1.0;
-                    }
-                    pcontribution = xportion * yportion;
-                    p = gdImageGetTrueColorPixel(src, (int)sx + srcX, (int)sy + srcY);
-
-                    alpha_factor = ((gdAlphaMax - gdTrueColorGetAlpha(p))) * pcontribution;
+            double sy1, sy2, sx1, sx2;
+            double spixels = 0.0;
+            double red = 0.0, green = 0.0, blue = 0.0, alpha = 0.0;
+            double alpha_sum = 0.0, contrib_sum = 0.0;
+            long long ix, iy;
+            long long ix1, ix2, iy1, iy2;
+            sy1 = ((double)(y - dstY)) * (double)srcH / (double)dstH;
+            sy2 = ((double)(y + 1 - dstY)) * (double)srcH / (double)dstH;
+            sx1 = ((double)(x - dstX)) * (double)srcW / dstW;
+            sx2 = ((double)(x + 1 - dstX)) * (double)srcW / dstW;
+            ix1 = (long long)floor(sx1);
+            if (ix1 < (long long)src->cx1 - srcX) {
+                ix1 = (long long)src->cx1 - srcX;
+            }
+            ix2 = (long long)ceil(sx2) - 1;
+            if (ix2 > (long long)src->cx2 - srcX) {
+                ix2 = (long long)src->cx2 - srcX;
+            }
+            iy1 = (long long)floor(sy1);
+            if (iy1 < (long long)src->cy1 - srcY) {
+                iy1 = (long long)src->cy1 - srcY;
+            }
+            iy2 = (long long)ceil(sy2) - 1;
+            if (iy2 > (long long)src->cy2 - srcY) {
+                iy2 = (long long)src->cy2 - srcY;
+            }
+            for (iy = iy1; iy <= iy2; iy++) {
+                double yportion = (iy + 1 < sy2 ? iy + 1 : sy2) - (iy > sy1 ? iy : sy1);
+                for (ix = ix1; ix <= ix2; ix++) {
+                    double xportion = (ix + 1 < sx2 ? ix + 1 : sx2) - (ix > sx1 ? ix : sx1);
+                    double pcontribution = xportion * yportion;
+                    int p = gdImageGetTrueColorPixel(src, (int)(ix + srcX), (int)(iy + srcY));
+                    double alpha_factor = ((gdAlphaMax - gdTrueColorGetAlpha(p))) * pcontribution;
                     red += gdTrueColorGetRed(p) * alpha_factor;
                     green += gdTrueColorGetGreen(p) * alpha_factor;
                     blue += gdTrueColorGetBlue(p) * alpha_factor;
                     alpha += gdTrueColorGetAlpha(p) * pcontribution;
                     alpha_sum += alpha_factor;
                     contrib_sum += pcontribution;
-                    spixels += xportion * yportion;
-                    sx += 1.0;
-                } while (sx < sx2);
-                sy += 1.0f;
-            } while (sy < sy2);
+                    spixels += pcontribution;
+                }
+            }
+            double covered_x = (sx2 < (double)src->cx2 - srcX + 1 ? sx2 : (double)src->cx2 - srcX + 1)
+                - (sx1 > (double)src->cx1 - srcX ? sx1 : (double)src->cx1 - srcX);
+            double covered_y = (sy2 < (double)src->cy2 - srcY + 1 ? sy2 : (double)src->cy2 - srcY + 1)
+                - (sy1 > (double)src->cy1 - srcY ? sy1 : (double)src->cy1 - srcY);
+            double outside = (sx2 - sx1) * (sy2 - sy1)
+                - (covered_x > 0 && covered_y > 0 ? covered_x * covered_y : 0);
+            if (outside > 0) {
+                double pcontribution = outside;
+                int p = gdImageGetTrueColorPixel(src, -1, -1);
+                double alpha_factor = ((gdAlphaMax - gdTrueColorGetAlpha(p))) * pcontribution;
+                red += gdTrueColorGetRed(p) * alpha_factor;
+                green += gdTrueColorGetGreen(p) * alpha_factor;
+                blue += gdTrueColorGetBlue(p) * alpha_factor;
+                alpha += gdTrueColorGetAlpha(p) * pcontribution;
+                alpha_sum += alpha_factor;
+                contrib_sum += pcontribution;
+                spixels += pcontribution;
+            }
 
             if (spixels != 0.0) {
                 red /= spixels;

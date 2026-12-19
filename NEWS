@@ -53,6 +53,8 @@ PHP                                                                        NEWS
     (Alexander Danilov)
 
 - GD:
+  . Fixed imagecopyresampled() not terminating for source rectangles
+    wider than about 16.7 million pixels. (Ilia Alshanetsky)
   . Fixed imagecolormatch() and imagejpeg() ValueError messages. (lacatoire)
   . Fixed imagettftext(), imagefttext(), imagettfbbox() and imageftbbox()
     accepting a non-finite angle. (lacatoire)
