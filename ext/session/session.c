@@ -116,10 +116,10 @@ static inline void php_rinit_session_globals(void) /* {{{ */
 	/* Do NOT init PS(mod_user_names) here! */
 	PS(id) = NULL;
 	PS(session_status) = php_session_none;
-	PS(in_save_handler) = 0;
 	PS(set_handler) = 0;
 	PS(mod_data) = NULL;
 	PS(mod_user_is_open) = 0;
+	PS(mod_user_implemented) = 0;
 	PS(define_sid) = 1;
 	PS(session_vars) = NULL;
 	PS(module_number) = my_module_number;
@@ -151,6 +151,12 @@ static void php_rshutdown_session_globals(void) /* {{{ */
 	if (PS(mod_data) || PS(mod_user_implemented)) {
 		zend_try {
 			PS(mod)->s_close(&PS(mod_data));
+		} zend_end_try();
+	}
+	if (PS(mod_user_is_open) && PS(default_mod) && PS(mod_data)) {
+		PS(mod_user_is_open) = 0;
+		zend_try {
+			PS(default_mod)->s_close(&PS(mod_data));
 		} zend_end_try();
 	}
 	if (PS(id)) {
@@ -1802,6 +1808,10 @@ PHPAPI zend_result php_session_start(void) /* {{{ */
 
 PHPAPI zend_result php_session_flush(int write) /* {{{ */
 {
+	if (PS(in_save_handler)) {
+		php_error_docref(NULL, E_WARNING, "Cannot call session save handler in a recursive manner");
+		return FAILURE;
+	}
 	if (PS(session_status) == php_session_active) {
 		php_session_save_current_state(write);
 		PS(session_status) = php_session_none;
@@ -1818,6 +1828,9 @@ PHPAPI php_session_status php_get_session_status(void)
 
 static zend_result php_session_abort(void) /* {{{ */
 {
+	if (PS(in_save_handler)) {
+		return FAILURE;
+	}
 	if (PS(session_status) == php_session_active) {
 		if (PS(mod_data) || PS(mod_user_implemented)) {
 			PS(mod)->s_close(&PS(mod_data));
@@ -1831,6 +1844,10 @@ static zend_result php_session_abort(void) /* {{{ */
 
 static zend_result php_session_reset(void) /* {{{ */
 {
+	if (PS(in_save_handler)) {
+		php_error_docref(NULL, E_WARNING, "Cannot call session save handler in a recursive manner");
+		return FAILURE;
+	}
 	if (PS(session_status) == php_session_active
 		&& php_session_initialize() == SUCCESS) {
 		return SUCCESS;
@@ -2441,6 +2458,11 @@ PHP_FUNCTION(session_regenerate_id)
 		RETURN_FALSE;
 	}
 
+	if (PS(in_save_handler)) {
+		php_error_docref(NULL, E_WARNING, "Cannot call session save handler in a recursive manner");
+		RETURN_FALSE;
+	}
+
 	if (SG(headers_sent)) {
 		php_error_docref(NULL, E_WARNING, "Session ID cannot be regenerated after headers have already been sent");
 		RETURN_FALSE;
@@ -2876,8 +2898,7 @@ PHP_FUNCTION(session_write_close)
 	if (PS(session_status) != php_session_active) {
 		RETURN_FALSE;
 	}
-	php_session_flush(1);
-	RETURN_TRUE;
+	RETURN_BOOL(php_session_flush(1) == SUCCESS);
 }
 /* }}} */
 
@@ -2891,8 +2912,7 @@ PHP_FUNCTION(session_abort)
 	if (PS(session_status) != php_session_active) {
 		RETURN_FALSE;
 	}
-	php_session_abort();
-	RETURN_TRUE;
+	RETURN_BOOL(php_session_abort() == SUCCESS);
 }
 /* }}} */
 
@@ -2906,8 +2926,7 @@ PHP_FUNCTION(session_reset)
 	if (PS(session_status) != php_session_active) {
 		RETURN_FALSE;
 	}
-	php_session_reset();
-	RETURN_TRUE;
+	RETURN_BOOL(php_session_reset() == SUCCESS);
 }
 /* }}} */
 
@@ -2965,6 +2984,7 @@ PHP_FUNCTION(session_register_shutdown)
 static zend_result php_rinit_session(bool auto_start) /* {{{ */
 {
 	php_rinit_session_globals();
+	PS(in_save_handler) = 0;
 
 	PS(mod) = NULL;
 	{
