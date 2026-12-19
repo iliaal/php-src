@@ -414,6 +414,33 @@ static inline int mysql_handle_autocommit(pdo_dbh_t *dbh)
 }
 /* }}} */
 
+static bool pdo_mysql_set_read_timeout(pdo_dbh_t *dbh, zend_long timeout, bool connected)
+{
+	pdo_mysql_db_handle *H = (pdo_mysql_db_handle *)dbh->driver_data;
+
+	if (timeout < 0 || timeout > (INT_MAX - 1000) / 1000) {
+		zend_value_error("Pdo\\Mysql::ATTR_READ_TIMEOUT must be between 0 and %d", (INT_MAX - 1000) / 1000);
+		return false;
+	}
+#ifndef PDO_USE_MYSQLND
+	if (connected) {
+		return false;
+	}
+#endif
+	(void) connected;
+	unsigned int value = (unsigned int) timeout;
+#ifdef PDO_USE_MYSQLND
+	if (mysql_options(H->server, MYSQLND_OPT_READ_DEADLINE, (const char *) &value)) {
+#else
+	if (mysql_options(H->server, MYSQL_OPT_READ_TIMEOUT, (const char *) &value)) {
+#endif
+		pdo_mysql_error(dbh);
+		return false;
+	}
+	H->read_timeout = value;
+	return true;
+}
+
 /* {{{ pdo_mysql_set_attribute */
 static bool pdo_mysql_set_attribute(pdo_dbh_t *dbh, zend_long attr, zval *val)
 {
@@ -494,6 +521,12 @@ static bool pdo_mysql_set_attribute(pdo_dbh_t *dbh, zend_long attr, zval *val)
 			PDO_DBG_RETURN(true);
 			break;
 #endif
+
+		case PDO_MYSQL_ATTR_READ_TIMEOUT:
+			if (!pdo_get_long_param(&lval, val)) {
+				PDO_DBG_RETURN(false);
+			}
+			PDO_DBG_RETURN(pdo_mysql_set_read_timeout(dbh, lval, true));
 
 		default:
 			PDO_DBG_RETURN(false);
@@ -585,6 +618,10 @@ static int pdo_mysql_get_attribute(pdo_dbh_t *dbh, zend_long attr, zval *return_
 
 		case PDO_ATTR_FETCH_TABLE_NAMES:
 			ZVAL_BOOL(return_value, H->fetch_table_names);
+			break;
+
+		case PDO_MYSQL_ATTR_READ_TIMEOUT:
+			ZVAL_LONG(return_value, H->read_timeout);
 			break;
 
 		default:
@@ -778,6 +815,16 @@ static int pdo_mysql_handle_factory(pdo_dbh_t *dbh, zval *driver_options)
 		if (mysql_options(H->server, MYSQL_OPT_CONNECT_TIMEOUT, (const char *)&connect_timeout)) {
 			pdo_mysql_error(dbh);
 			goto cleanup;
+		}
+
+		zval *read_timeout = zend_hash_index_find(Z_ARRVAL_P(driver_options), PDO_MYSQL_ATTR_READ_TIMEOUT);
+		if (read_timeout) {
+			ZVAL_DEREF(read_timeout);
+			zend_long value;
+			if (!pdo_get_long_param(&value, read_timeout)
+					|| !pdo_mysql_set_read_timeout(dbh, value, false)) {
+				goto cleanup;
+			}
 		}
 
 		if (pdo_attr_lval(driver_options, PDO_MYSQL_ATTR_LOCAL_INFILE, 0)) {

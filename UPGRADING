@@ -181,6 +181,20 @@ PHP 8.7 UPGRADE NOTES
     Locale::getKeywords() returns. An invalid keyword or value makes it return
     false.
 
+- PDO_MYSQL:
+  . Added Pdo\Mysql::ATTR_READ_TIMEOUT. The value is a number of seconds,
+    and 0, the default, disables it. With mysqlnd the limit covers the total
+    time spent reading one server response, including the greeting, so a
+    server that trickles rows can't hold a worker past the limit; time the
+    application spends between fetches of an unbuffered result isn't counted,
+    and mysqlnd.net_read_timeout still bounds each individual read. With
+    libmysqlclient the attribute maps to MYSQL_OPT_READ_TIMEOUT, which the
+    library applies to each network read and only accepts at connection time,
+    so PDO::setAttribute() returns false for it there. PDO::ATTR_TIMEOUT is
+    unchanged and still bounds only connecting. Windows named pipes don't
+    support stream read timeouts, so there the deadline is only checked
+    between reads.
+
 - Streams:
   . The so_linger, so_rcvbuf and so_sndbuf stream socket context options are
     now also applied to unix and unix datagram sockets.
