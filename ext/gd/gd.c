@@ -1946,6 +1946,32 @@ PHP_FUNCTION(imagexbm)
 }
 /* }}} */
 
+static gdImagePtr php_gd_image_encode_snapshot(gdImagePtr im)
+{
+	gdImagePtr brush = im->brush;
+	gdImagePtr tile = im->tile;
+	int *style = im->style;
+	int *poly_ints = im->polyInts;
+	int poly_allocated = im->polyAllocated;
+	gdImagePtr snapshot;
+
+	im->brush = NULL;
+	im->tile = NULL;
+	im->style = NULL;
+	im->polyInts = NULL;
+	im->polyAllocated = 0;
+	snapshot = gdImageClone(im);
+	im->brush = brush;
+	im->tile = tile;
+	im->style = style;
+	im->polyInts = poly_ints;
+	im->polyAllocated = poly_allocated;
+	if (snapshot) {
+		snapshot->transparent = im->transparent;
+	}
+	return snapshot;
+}
+
 /* {{{ Output GIF image to browser or file */
 PHP_FUNCTION(imagegif)
 {
@@ -1953,6 +1979,7 @@ PHP_FUNCTION(imagegif)
 	gdImagePtr im;
 	gdIOCtx *ctx;
 	zval *to_zval = NULL;
+	gdImagePtr snapshot = NULL;
 	int quantization_method;
 	int quantization_speed;
 
@@ -1965,6 +1992,15 @@ PHP_FUNCTION(imagegif)
 	ctx = create_output_context(to_zval, 2);
 	if (!ctx) {
 		RETURN_FALSE;
+	}
+
+	if (!im->trueColor) {
+		snapshot = php_gd_image_encode_snapshot(im);
+		if (!snapshot) {
+			ctx->gd_free(ctx);
+			RETURN_FALSE;
+		}
+		im = snapshot;
 	}
 
 	quantization_method = im->paletteQuantizationMethod;
@@ -1981,6 +2017,9 @@ PHP_FUNCTION(imagegif)
 	}
 
 	ctx->gd_free(ctx);
+	if (snapshot) {
+		gdImageDestroy(snapshot);
+	}
 
 	RETURN_TRUE;
 }
@@ -1992,7 +2031,7 @@ PHP_FUNCTION(imagepng)
 {
 	zval *imgind;
 	zend_long quality = -1, basefilter = -1;
-	gdImagePtr im;
+	gdImagePtr im, snapshot;
 	gdIOCtx *ctx;
 	zval *to_zval = NULL;
 
@@ -2012,6 +2051,13 @@ PHP_FUNCTION(imagepng)
 		ctx->gd_free(ctx);
 		RETURN_THROWS();
 	}
+
+	snapshot = php_gd_image_encode_snapshot(im);
+	if (!snapshot) {
+		ctx->gd_free(ctx);
+		RETURN_FALSE;
+	}
+	im = snapshot;
 
 #ifdef HAVE_GD_BUNDLED
 	{
@@ -2041,6 +2087,7 @@ PHP_FUNCTION(imagepng)
 #endif
 
 	ctx->gd_free(ctx);
+	gdImageDestroy(snapshot);
 
 	RETURN_TRUE;
 }
@@ -2133,7 +2180,7 @@ PHP_FUNCTION(imagejpeg)
 {
 	zval *imgind;
 	zend_long quality = -1;
-	gdImagePtr im;
+	gdImagePtr im, snapshot;
 	gdIOCtx *ctx;
 	zval *to_zval = NULL;
 
@@ -2154,9 +2201,15 @@ PHP_FUNCTION(imagejpeg)
 		RETURN_THROWS();
 	}
 
-	gdImageJpegCtx(im, ctx, (int) quality);
+	snapshot = php_gd_image_encode_snapshot(im);
+	if (!snapshot) {
+		ctx->gd_free(ctx);
+		RETURN_FALSE;
+	}
+	gdImageJpegCtx(snapshot, ctx, (int) quality);
 
 	ctx->gd_free(ctx);
+	gdImageDestroy(snapshot);
 
 	RETURN_TRUE;
 }
