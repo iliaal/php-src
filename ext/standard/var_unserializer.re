@@ -58,6 +58,8 @@ struct php_unserialize_data {
 	 * __unserialize(). O:, C: and E: values all serialize back to the same
 	 * bytes. */
 	bool              incomplete_classes_only;
+	zend_long         first_skipped_custom_id;
+	zend_long         num_entries;
 	var_entries       entries;
 };
 
@@ -73,6 +75,8 @@ PHPAPI php_unserialize_data_t php_var_unserialize_init(void) {
 		d->cur_depth = 0;
 		d->max_depth = BG(unserialize_max_depth);
 		d->incomplete_classes_only = false;
+		d->first_skipped_custom_id = 0;
+		d->num_entries = 0;
 		d->entries.used_slots = 0;
 		d->entries.next = NULL;
 		if (!BG(serialize_lock)) {
@@ -140,6 +144,7 @@ static inline void var_push(php_unserialize_data_t *var_hashx, zval *rval)
 	}
 
 	var_hash->data[var_hash->used_slots++] = rval;
+	(*var_hashx)->num_entries++;
 }
 
 PHPAPI void var_push_dtor(php_unserialize_data_t *var_hashx, zval *rval)
@@ -246,6 +251,17 @@ static zval *var_access(php_unserialize_data_t *var_hashx, zend_long id)
 	if (id < 0 || id >= var_hash->used_slots) return NULL;
 
 	return var_hash->data[id];
+}
+
+static zend_always_inline bool var_reference_id_is_shifted(php_unserialize_data_t *var_hash, zend_long id)
+{
+	if (UNEXPECTED((*var_hash)->first_skipped_custom_id)
+			&& id >= (*var_hash)->first_skipped_custom_id) {
+		php_error_docref(NULL, E_WARNING,
+			"Cannot resolve a reference after a skipped custom object payload");
+		return true;
+	}
+	return false;
 }
 
 PHPAPI void var_destroy(php_unserialize_data_t *var_hashx)
@@ -773,7 +789,7 @@ static inline int finish_nested_data(UNSERIALIZE_PARAMETER)
 	return 1;
 }
 
-static inline int object_custom(UNSERIALIZE_PARAMETER, zend_class_entry *ce, bool keep_payload)
+static inline int object_custom(UNSERIALIZE_PARAMETER, zend_class_entry *ce, bool keep_payload, zend_long custom_id)
 {
 	zend_long datalen;
 
@@ -819,6 +835,9 @@ static inline int object_custom(UNSERIALIZE_PARAMETER, zend_class_entry *ce, boo
 		object_init_ex(rval, ce);
 		zend_hash_str_update(Z_OBJPROP_P(rval), MAGIC_MEMBER_SERIALIZED, sizeof(MAGIC_MEMBER_SERIALIZED) - 1, &payload);
 	} else if (ce->unserialize == NULL) {
+		if (ce == PHP_IC_ENTRY && !(*var_hash)->first_skipped_custom_id) {
+			(*var_hash)->first_skipped_custom_id = custom_id;
+		}
 		zend_error(E_WARNING, "Class %pS has no unserializer", ce->name);
 		/* __PHP_Incomplete_Class has no internal state, an empty instance is safe. */
 		if (ce != PHP_IC_ENTRY) {
@@ -964,6 +983,9 @@ static int php_var_unserialize_internal(UNSERIALIZE_PARAMETER)
 	if (!var_hash) return 0;
 
 	id = parse_uiv(start + 2) - 1;
+	if (var_reference_id_is_shifted(var_hash, id)) {
+		return 0;
+	}
 	if (id == -1 || (rval_ref = var_access(var_hash, id)) == NULL) {
 		return 0;
 	}
@@ -995,6 +1017,9 @@ static int php_var_unserialize_internal(UNSERIALIZE_PARAMETER)
 	if (!var_hash) return 0;
 
 	id = parse_uiv(start + 2) - 1;
+	if (var_reference_id_is_shifted(var_hash, id)) {
+		return 0;
+	}
 	if (id == -1 || (rval_ref = var_access(var_hash, id)) == NULL) {
 		return 0;
 	}
@@ -1208,6 +1233,7 @@ object ":" uiv ":" ["]	{
 	bool incomplete_class = 0;
 	bool custom_object = 0;
 	bool has_unserialize = 0;
+	zend_long custom_id = 0;
 
 	zval user_func;
 	zval retval;
@@ -1216,6 +1242,7 @@ object ":" uiv ":" ["]	{
     if (!var_hash) return 0;
 	if (*start == 'C') {
 		custom_object = 1;
+		custom_id = (*var_hash)->num_entries;
 	}
 
 	len = parse_uiv(start + 2);
@@ -1377,7 +1404,7 @@ object ":" uiv ":" ["]	{
 	if (custom_object) {
 		int ret;
 
-		ret = object_custom(UNSERIALIZE_PASSTHRU, ce, (*var_hash)->incomplete_classes_only);
+		ret = object_custom(UNSERIALIZE_PASSTHRU, ce, (*var_hash)->incomplete_classes_only, custom_id);
 
 		if (ret && incomplete_class) {
 			php_store_class_name(rval, class_name);

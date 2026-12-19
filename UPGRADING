@@ -114,6 +114,13 @@ PHP 8.7 UPGRADE NOTES
     application terminate one attribute and append further ones.
 
 - Standard:
+  . unserialize() now fails when a reference follows a C: payload that was
+    skipped because the class was missing or not allowed, if the reference
+    could name a value inside or after that payload. The reader cannot count
+    the entries in an opaque payload, so such a reference previously resolved
+    to the wrong value or failed with a misleading offset. References to
+    earlier values and to the skipped object itself still work, as do payloads
+    without a later reference.
   . ini_get_all() now matches extension names case-insensitively using ASCII
     rules, independently of the current locale. Names that differ only in
     capitalization from a loaded extension now succeed instead of emitting a
