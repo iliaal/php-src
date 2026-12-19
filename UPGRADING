@@ -112,6 +112,14 @@ PHP 8.7 UPGRADE NOTES
     now emits a warning and leaves the setting unchanged. Previously such a
     value was appended to the Set-Cookie header verbatim, which let an
     application terminate one attribute and append further ones.
+  . Setting session.cache_limiter to anything other than "public",
+    "private", "private_no_expire", "nocache", or "" (case-insensitive)
+    now emits a warning
+    and leaves the setting unchanged, as does a negative
+    session.cache_expire. A typo previously matched no limiter, so the
+    session started with no cache headers at all, and a negative expiry
+    produced a negative max-age. An invalid value in php.ini keeps the
+    default.
 
 - Standard:
   . ini_get_all() now matches extension names case-insensitively using ASCII
