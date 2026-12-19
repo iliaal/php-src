@@ -3233,6 +3233,41 @@ static bool php_check_cancel_upload(const php_session_rfc1867_progress *progress
 	return Z_TYPE_P(cancel_upload) == IS_TRUE;
 }
 
+static bool php_session_rfc1867_is_progress(const zval *value)
+{
+	ZVAL_DEREF(value);
+	if (Z_TYPE_P(value) != IS_ARRAY) {
+		return false;
+	}
+	HashTable *ht = Z_ARRVAL_P(value);
+	uint32_t count = zend_hash_num_elements(ht);
+	const zval *cancel_upload = zend_hash_str_find(ht, ZEND_STRL("cancel_upload"));
+	if (cancel_upload && count == 1) {
+		ZVAL_DEREF(cancel_upload);
+		return Z_TYPE_P(cancel_upload) == IS_TRUE || Z_TYPE_P(cancel_upload) == IS_FALSE;
+	}
+	const char *long_keys[] = {"start_time", "content_length", "bytes_processed"};
+	for (size_t i = 0; i < sizeof(long_keys) / sizeof(long_keys[0]); i++) {
+		const zval *entry = zend_hash_str_find(ht, long_keys[i], strlen(long_keys[i]));
+		if (!entry) {
+			return false;
+		}
+		ZVAL_DEREF(entry);
+		if (Z_TYPE_P(entry) != IS_LONG) {
+			return false;
+		}
+	}
+	const zval *done = zend_hash_str_find(ht, ZEND_STRL("done"));
+	const zval *files = zend_hash_str_find(ht, ZEND_STRL("files"));
+	if (!done || !files) {
+		return false;
+	}
+	ZVAL_DEREF(done);
+	ZVAL_DEREF(files);
+	return (Z_TYPE_P(done) == IS_TRUE || Z_TYPE_P(done) == IS_FALSE)
+		&& Z_TYPE_P(files) == IS_ARRAY;
+}
+
 static void php_session_rfc1867_update(php_session_rfc1867_progress *progress, bool force_update)
 {
 	if (!force_update) {
@@ -3265,8 +3300,20 @@ static void php_session_rfc1867_update(php_session_rfc1867_progress *progress, b
 		SEPARATE_ARRAY(sess_var);
 
 		progress->cancel_upload |= php_check_cancel_upload(progress);
+		const zval *current = zend_symtable_find(Z_ARRVAL_P(sess_var), progress->key.s);
+		if (!current || !php_session_rfc1867_is_progress(current)) {
+			zval displaced;
+			ZVAL_UNDEF(&displaced);
+			if (current) {
+				ZVAL_COPY(&displaced, current);
+			}
+			if (!Z_ISUNDEF(progress->displaced_value)) {
+				zval_ptr_dtor(&progress->displaced_value);
+			}
+			ZVAL_COPY_VALUE(&progress->displaced_value, &displaced);
+		}
 		Z_TRY_ADDREF(progress->data);
-		zend_hash_update(Z_ARRVAL_P(sess_var), progress->key.s, &progress->data);
+		zend_symtable_update(Z_ARRVAL_P(sess_var), progress->key.s, &progress->data);
 	}
 	php_session_flush(true);
 	PS(in_rfc1867_update) = false;
@@ -3282,7 +3329,16 @@ static void php_session_rfc1867_cleanup(const php_session_rfc1867_progress *prog
 	IF_SESSION_VARS() {
 		zval *sess_var = Z_REFVAL(PS(http_session_vars));
 		SEPARATE_ARRAY(sess_var);
-		zend_hash_del(Z_ARRVAL_P(sess_var), progress->key.s);
+		const zval *current = zend_symtable_find(Z_ARRVAL_P(sess_var), progress->key.s);
+		if (current && php_session_rfc1867_is_progress(current)) {
+			if (Z_ISUNDEF(progress->displaced_value)) {
+				zend_symtable_del(Z_ARRVAL_P(sess_var), progress->key.s);
+			} else {
+				zval displaced;
+				ZVAL_COPY(&displaced, &progress->displaced_value);
+				zend_symtable_update(Z_ARRVAL_P(sess_var), progress->key.s, &displaced);
+			}
+		}
 	}
 	php_session_flush(true);
 	PS(in_rfc1867_update) = false;
@@ -3461,6 +3517,9 @@ static zend_result php_session_rfc1867_callback(unsigned int event, void *event_
 
 			if (!Z_ISUNDEF(progress->data)) {
 				zval_ptr_dtor(&progress->data);
+			}
+			if (!Z_ISUNDEF(progress->displaced_value)) {
+				zval_ptr_dtor(&progress->displaced_value);
 			}
 			zval_ptr_dtor(&progress->sid);
 			smart_str_free(&progress->key);
