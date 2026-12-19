@@ -403,6 +403,12 @@ BGD_DECLARE(void) gdImageDestroy(gdImagePtr im)
     if (im->style) {
         gdFree(im->style);
     }
+    if (im->brush_owned) {
+        gdImageDestroy(im->brush);
+    }
+    if (im->tile_owned) {
+        gdImageDestroy(im->tile);
+    }
     gdFree(im);
 }
 
@@ -2893,10 +2899,12 @@ BGD_DECLARE(gdImagePtr) gdImageClone(gdImagePtr src)
 
     if (src->brush) {
         dst->brush = gdImageClone(src->brush);
+        dst->brush_owned = dst->brush != NULL;
     }
 
     if (src->tile) {
         dst->tile = gdImageClone(src->tile);
+        dst->tile_owned = dst->tile != NULL;
     }
 
     if (src->style) {
@@ -3825,6 +3833,10 @@ BGD_DECLARE(void) gdImageSetThickness(gdImagePtr im, int thickness) { im->thick 
 BGD_DECLARE(void) gdImageSetBrush(gdImagePtr im, gdImagePtr brush)
 {
     int i;
+    if (im->brush_owned && im->brush != brush) {
+        gdImageDestroy(im->brush);
+    }
+    im->brush_owned = 0;
     im->brush = brush;
     if ((!im->trueColor) && (!im->brush->trueColor)) {
         for (i = 0; (i < gdImageColorsTotal(brush)); i++) {
@@ -3842,6 +3854,10 @@ BGD_DECLARE(void) gdImageSetBrush(gdImagePtr im, gdImagePtr brush)
 BGD_DECLARE(void) gdImageSetTile(gdImagePtr im, gdImagePtr tile)
 {
     int i;
+    if (im->tile_owned && im->tile != tile) {
+        gdImageDestroy(im->tile);
+    }
+    im->tile_owned = 0;
     im->tile = tile;
     if ((!im->trueColor) && (!im->tile->trueColor)) {
         for (i = 0; (i < gdImageColorsTotal(tile)); i++) {

@@ -377,6 +377,8 @@ typedef struct gdImageStruct {
     int paletteQuantizationMaxQuality;
     gdInterpolationMethod interpolation_id;
     interpolation_method interpolation;
+    int brush_owned;
+    int tile_owned;
 } gdImage;
 
 typedef gdImage *gdImagePtr;
