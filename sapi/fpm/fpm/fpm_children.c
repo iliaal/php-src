@@ -32,8 +32,20 @@
 static time_t *last_faults;
 static int fault;
 
+struct fpm_respawn_event_s {
+	struct fpm_event_s ev;
+	struct fpm_respawn_event_s *next;
+};
+
+static struct fpm_respawn_event_s *respawn_events;
+
 static void fpm_children_cleanup(int which, void *arg) /* {{{ */
 {
+	while (respawn_events) {
+		struct fpm_respawn_event_s *next = respawn_events->next;
+		free(respawn_events);
+		respawn_events = next;
+	}
 	free(last_faults);
 }
 /* }}} */
@@ -226,6 +238,53 @@ int fpm_children_free(struct fpm_child_s *child) /* {{{ */
 }
 /* }}} */
 
+static int fpm_children_respawn_later(struct fpm_worker_pool_s *wp);
+
+static void fpm_children_respawn(struct fpm_event_s *ev, short which, void *arg)
+{
+	struct fpm_worker_pool_s *wp = (struct fpm_worker_pool_s *) arg;
+	struct fpm_respawn_event_s *respawn = (struct fpm_respawn_event_s *) ev;
+	struct fpm_respawn_event_s **next = &respawn_events;
+	int running_children = wp->running_children;
+
+	while (*next && *next != respawn) {
+		next = &(*next)->next;
+	}
+	if (*next) {
+		*next = respawn->next;
+	}
+	free(respawn);
+	wp->respawn_children--;
+	if (!fpm_pctl_can_spawn_children() || wp->running_children >= wp->config->pm_max_children) {
+		return;
+	}
+	fpm_children_make(wp, 1, 1, 0);
+	if (fpm_globals.is_child) {
+		return;
+	}
+	if (wp->running_children == running_children) {
+		fpm_children_respawn_later(wp);
+	}
+}
+
+static int fpm_children_respawn_later(struct fpm_worker_pool_s *wp)
+{
+	struct fpm_respawn_event_s *respawn = malloc(sizeof(struct fpm_respawn_event_s));
+
+	if (!respawn) {
+		return -1;
+	}
+	fpm_event_set_timer(&respawn->ev, 0, &fpm_children_respawn, wp);
+	if (0 > fpm_event_add(&respawn->ev, 1000)) {
+		free(respawn);
+		return -1;
+	}
+	respawn->next = respawn_events;
+	respawn_events = respawn;
+	wp->respawn_children++;
+	return 0;
+}
+
 void fpm_children_bury(void)
 {
 	int status;
@@ -341,6 +400,9 @@ void fpm_children_bury(void)
 			}
 
 			if (restart_child) {
+				if (WIFEXITED(status) && WEXITSTATUS(status) == FPM_EXIT_SOFTWARE && tv2.tv_sec == 0 && fpm_pctl_can_spawn_children() && 0 == fpm_children_respawn_later(wp)) {
+					continue;
+				}
 				fpm_children_make(wp, 1 /* in event loop */, 1, 0);
 
 				if (fpm_globals.is_child) {
@@ -436,6 +498,9 @@ int fpm_children_make(struct fpm_worker_pool_s *wp, int in_event_loop, int nb_to
 		}
 	} else { /* PM_STYLE_STATIC */
 		max = wp->config->pm_max_children;
+		if (in_event_loop) {
+			max = MIN(max, wp->running_children + nb_to_spawn);
+		}
 	}
 
 	/*

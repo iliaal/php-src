@@ -54,6 +54,8 @@ PHP                                                                        NEWS
     %{...} placeholder is unterminated). (Woody)
   . Fixed static FPM pools never retrying a failed child respawn.
     (Ilia Alshanetsky)
+  . Fixed FPM respawning a child that fails to initialize without any
+    delay. (Ilia Alshanetsky)
 
 - Intl:
   . Fixed stale global intl error code and message in grapheme and Locale

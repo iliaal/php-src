@@ -393,8 +393,8 @@ static void fpm_pctl_perform_idle_server_maintenance(struct timeval *now) /* {{{
 		}
 
 		if (wp->config->pm == PM_STYLE_STATIC) {
-			if (wp->running_children < wp->config->pm_max_children) {
-				fpm_children_make(wp, 1, wp->config->pm_max_children - wp->running_children, 1);
+			if (wp->running_children + wp->respawn_children < wp->config->pm_max_children) {
+				fpm_children_make(wp, 1, wp->config->pm_max_children - wp->running_children - wp->respawn_children, 1);
 				if (fpm_globals.is_child) {
 					return;
 				}
@@ -413,7 +413,7 @@ static void fpm_pctl_perform_idle_server_maintenance(struct timeval *now) /* {{{
 			continue;
 		}
 
-		if (idle < wp->config->pm_min_spare_servers) {
+		if (idle + wp->respawn_children < wp->config->pm_min_spare_servers) {
 			if (wp->running_children >= wp->config->pm_max_children) {
 				if (!wp->warn_max_children && !wp->shared) {
 					fpm_scoreboard_update(0, 0, 0, 0, 0, 1, 0, 0, FPM_SCOREBOARD_ACTION_INC, wp->scoreboard);
@@ -429,10 +429,10 @@ static void fpm_pctl_perform_idle_server_maintenance(struct timeval *now) /* {{{
 			}
 
 			/* compute the number of idle process to spawn */
-			children_to_fork = MIN(wp->idle_spawn_rate, wp->config->pm_min_spare_servers - idle);
+			children_to_fork = MIN(wp->idle_spawn_rate, wp->config->pm_min_spare_servers - idle - wp->respawn_children);
 
 			/* get sure it won't exceed max_children */
-			children_to_fork = MIN(children_to_fork, wp->config->pm_max_children - wp->running_children);
+			children_to_fork = MIN(children_to_fork, wp->config->pm_max_children - wp->running_children - wp->respawn_children);
 			if (children_to_fork <= 0) {
 				if (!wp->warn_max_children && !wp->shared) {
 					fpm_scoreboard_update(0, 0, 0, 0, 0, 1, 0, 0, FPM_SCOREBOARD_ACTION_INC, wp->scoreboard);
@@ -544,6 +544,10 @@ void fpm_pctl_on_socket_accept(struct fpm_event_s *ev, short which, void *arg) /
 			wp->warn_max_children = 1;
 		}
 
+		return;
+	}
+
+	if (wp->running_children + wp->respawn_children >= wp->config->pm_max_children) {
 		return;
 	}
 
