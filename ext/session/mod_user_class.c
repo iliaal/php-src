@@ -14,6 +14,7 @@
 
 #include "php.h"
 #include "php_session.h"
+#include "mod_files.h"
 
 #define PS_SANITY_CHECK \
 	if (PS(session_status) != php_session_active) { \
@@ -32,16 +33,73 @@
 		RETURN_FALSE; \
 	}
 
+static const char *ps_files_save_path_directory(const char *save_path)
+{
+	const char *p = strchr(save_path, ';');
+	if (p) {
+		p++;
+		const char *p2 = strchr(p, ';');
+		if (p2) {
+			p = p2 + 1;
+		}
+		return p;
+	}
+	return save_path;
+}
+
+static bool ps_files_same_directory(const char *a, const char *b)
+{
+	if (*a == '\0' || *b == '\0') {
+		return false;
+	}
+	char *expanded_a = expand_filepath(a, NULL);
+	char *expanded_b = expand_filepath(b, NULL);
+	bool same = false;
+	char *expanded[2] = {expanded_a, expanded_b};
+	for (size_t i = 0; i < 2; i++) {
+		if (expanded[i]) {
+			size_t len = strlen(expanded[i]);
+			while (len > 1 && IS_SLASH(expanded[i][len - 1]) && !(len == 3 && expanded[i][1] == ':')) {
+				expanded[i][--len] = '\0';
+			}
+		}
+	}
+	if (expanded_a && expanded_b) {
+#ifdef PHP_WIN32
+		same = strcasecmp(expanded_a, expanded_b) == 0;
+#else
+		same = strcmp(expanded_a, expanded_b) == 0;
+#endif
+	} else {
+		same = strcmp(a, b) == 0;
+	}
+	if (expanded_a) {
+		efree(expanded_a);
+	}
+	if (expanded_b) {
+		efree(expanded_b);
+	}
+	return same;
+}
+
 PHP_METHOD(SessionHandler, open)
 {
 	zend_string *save_path, *session_name;
 	zend_result ret;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "SS", &save_path, &session_name) == FAILURE) {
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "PS", &save_path, &session_name) == FAILURE) {
 		RETURN_THROWS();
 	}
 
 	PS_SANITY_CHECK;
+
+	if (PG(open_basedir) && PS(default_mod) == ps_files_ptr && ZSTR_LEN(save_path) > 0) {
+		const char *directory = ps_files_save_path_directory(ZSTR_VAL(save_path));
+		const char *configured = ps_files_save_path_directory(ZSTR_VAL(PS(save_path)));
+		if (!ps_files_same_directory(directory, configured) && php_check_open_basedir(directory)) {
+			RETURN_FALSE;
+		}
+	}
 
 	zend_try {
 		ret = PS(default_mod)->s_open(&PS(mod_data), save_path, session_name);
