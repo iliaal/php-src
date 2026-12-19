@@ -189,6 +189,17 @@ PHP 8.7 UPGRADE NOTES
 3. Changes in SAPI modules
 ========================================
 
+- FastCGI:
+  . php-cgi -b now treats only an exact * as the wildcard address, so a
+    host such as *localhost is resolved as a name instead of binding
+    every interface, and it rejects a numeric port with trailing
+    characters instead of ignoring them. A bind path that didn't
+    previously read as an address with a nonzero port, including a Unix
+    socket path with a colon in it, keeps working. Whitespace around
+    entries in FCGI_WEB_SERVER_ADDRS and FPM's listen.allowed_clients are
+    now accepted rather than dropping the entry, and empty entries are
+    ignored; a list with no valid address still refuses every client.
+
 ========================================
 4. Deprecated Functionality
 ========================================
