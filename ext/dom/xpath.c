@@ -169,6 +169,11 @@ static void dom_xpath_construct(INTERNAL_FUNCTION_PARAMETERS, zend_class_entry *
 			Z_OBJCE_P(ZEND_THIS)->name);
 		RETURN_THROWS();
 	}
+	if (UNEXPECTED(intern->xpath_callbacks.mutation_depth > 0)) {
+		zend_throw_error(NULL, "Cannot call %pS::__construct() while XPath functions are being registered",
+			Z_OBJCE_P(ZEND_THIS)->name);
+		RETURN_THROWS();
+	}
 
 	DOM_GET_OBJ(docp, doc, xmlDocPtr, docobj);
 

@@ -44,6 +44,7 @@ typedef struct {
 	HashTable *read_only_documents;
 	HashTable *read_only_trees;
 	uint32_t read_only_depth;
+	uint32_t mutation_depth;
 } php_dom_xpath_callbacks;
 
 typedef enum {
