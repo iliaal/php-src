@@ -67,7 +67,7 @@ int gdImageScatterColor(gdImagePtr im, int sub, int plus, int colors[], unsigned
 int gdImageScatterEx(gdImagePtr im, gdScatterPtr scatter)
 {
 	register int x, y;
-	int dest_x, dest_y;
+	long long dest_x, dest_y;
 	int pxl, new_pxl;
 	unsigned int n;
 	int sub = scatter->sub, plus = scatter->plus;
@@ -84,19 +84,19 @@ int gdImageScatterEx(gdImagePtr im, gdScatterPtr scatter)
 	if (scatter->num_colors) {
 		for (y = 0; y < im->sy; y++) {
 			for (x = 0; x < im->sx; x++) {
-				dest_x = (int)(x + ((rand() % (plus - sub)) + sub));
-				dest_y = (int)(y + ((rand() % (plus - sub)) + sub));
+				dest_x = (long long)x + ((rand() % (plus - sub)) + sub);
+				dest_y = (long long)y + ((rand() % (plus - sub)) + sub);
 
 				if (!gdImageBoundsSafe(im, dest_x, dest_y)) {
 					continue;
 				}
 
 				pxl = gdImageGetPixel(im, x, y);
-				new_pxl = gdImageGetPixel(im, dest_x, dest_y);
+				new_pxl = gdImageGetPixel(im, (int)dest_x, (int)dest_y);
 
 				for (n = 0; n < scatter->num_colors; n++) {
 					if (pxl == scatter->colors[n]) {
-						gdImageSetPixel(im, dest_x, dest_y, pxl);
+						gdImageSetPixel(im, (int)dest_x, (int)dest_y, pxl);
 						gdImageSetPixel(im, x, y, new_pxl);
 					}
 				}
@@ -106,17 +106,17 @@ int gdImageScatterEx(gdImagePtr im, gdScatterPtr scatter)
 	else {
 		for (y = 0; y < im->sy; y++) {
 			for (x = 0; x < im->sx; x++) {
-				dest_x = (int)(x + ((rand() % (plus - sub)) + sub));
-				dest_y = (int)(y + ((rand() % (plus - sub)) + sub));
+				dest_x = (long long)x + ((rand() % (plus - sub)) + sub);
+				dest_y = (long long)y + ((rand() % (plus - sub)) + sub);
 
 				if (!gdImageBoundsSafe(im, dest_x, dest_y)) {
 					continue;
 				}
 
 				pxl = gdImageGetPixel(im, x, y);
-				new_pxl = gdImageGetPixel(im, dest_x, dest_y);
+				new_pxl = gdImageGetPixel(im, (int)dest_x, (int)dest_y);
 
-				gdImageSetPixel(im, dest_x, dest_y, pxl);
+				gdImageSetPixel(im, (int)dest_x, (int)dest_y, pxl);
 				gdImageSetPixel(im, x, y, new_pxl);
 			}
 		}
@@ -327,15 +327,15 @@ int gdImageColor(gdImagePtr src, const int red, const int green, const int blue,
 			b = gdImageBlue(src, pxl);
 			a = gdImageAlpha(src, pxl);
 
-			r = r + red;
-			g = g + green;
-			b = b + blue;
-			a = a + alpha;
+			long long lr = (long long)r + red;
+			long long lg = (long long)g + green;
+			long long lb = (long long)b + blue;
+			long long la = (long long)a + alpha;
 
-			r = (r > 255)? 255 : ((r < 0)? 0 : r);
-			g = (g > 255)? 255 : ((g < 0)? 0 : g);
-			b = (b > 255)? 255 : ((b < 0)? 0 : b);
-			a = (a > 127)? 127 : ((a < 0)? 0 : a);
+			r = (lr > 255)? 255 : ((lr < 0)? 0 : (int)lr);
+			g = (lg > 255)? 255 : ((lg < 0)? 0 : (int)lg);
+			b = (lb > 255)? 255 : ((lb < 0)? 0 : (int)lb);
+			a = (la > 127)? 127 : ((la < 0)? 0 : (int)la);
 
 			new_pxl = gdImageColorAllocateAlpha(src, r, g, b, a);
 			if (new_pxl == -1) {
