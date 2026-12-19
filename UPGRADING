@@ -112,6 +112,12 @@ PHP 8.7 UPGRADE NOTES
     now emits a warning and leaves the setting unchanged. Previously such a
     value was appended to the Set-Cookie header verbatim, which let an
     application terminate one attribute and append further ones.
+  . When the default session handler is files, SessionHandler::open() now
+    refuses a directory outside open_basedir unless it is the configured
+    session.save_path directory, which keeps working however its depth and
+    mode are spelled. A subdirectory of the configured directory is checked
+    like any other runtime path. The path argument also throws a ValueError
+    when it contains null bytes, instead of truncating at the first one.
 
 - Standard:
   . ini_get_all() now matches extension names case-insensitively using ASCII
