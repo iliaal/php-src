@@ -2135,6 +2135,11 @@ static bool can_session_handler_be_changed(void) {
 		return false;
 	}
 
+	if (PS(rfc1867_enabled)) {
+		zend_throw_error(NULL, "Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On");
+		return false;
+	}
+
 	return true;
 }
 
@@ -2195,6 +2200,9 @@ PHP_FUNCTION(session_set_save_handler)
 		}
 
 		if (!can_session_handler_be_changed()) {
+			if (EG(exception)) {
+				RETURN_THROWS();
+			}
 			RETURN_FALSE;
 		}
 
@@ -2322,6 +2330,9 @@ PHP_FUNCTION(session_set_save_handler)
 		RETURN_THROWS();
 	}
 	if (!can_session_handler_be_changed()) {
+		if (EG(exception)) {
+			RETURN_THROWS();
+		}
 		RETURN_FALSE;
 	}
 
