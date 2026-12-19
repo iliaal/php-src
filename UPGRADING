@@ -189,6 +189,11 @@ PHP 8.7 UPGRADE NOTES
 3. Changes in SAPI modules
 ========================================
 
+- Apache2handler:
+  . A script that is not a regular file, such as a FIFO, a device, or a
+    socket, is refused with a 403 response instead of being opened and
+    executed. Symlinks to regular files are unaffected.
+
 ========================================
 4. Deprecated Functionality
 ========================================
