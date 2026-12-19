@@ -151,6 +151,16 @@ static void dom_xpath_ext_function_trampoline(xmlXPathParserContextPtr ctxt, int
 	}
 }
 
+static bool dom_xpath_throw_if_evaluating(dom_xpath_object *intern, const zend_string *class_name, const char *method)
+{
+	if (UNEXPECTED(intern->evaluation_depth > 0)) {
+		zend_throw_error(NULL, "Cannot call %pS::%s() while an XPath evaluation is in progress",
+			class_name, method);
+		return true;
+	}
+	return false;
+}
+
 /* {{{ */
 static void dom_xpath_construct(INTERNAL_FUNCTION_PARAMETERS, zend_class_entry *document_ce)
 {
@@ -164,9 +174,7 @@ static void dom_xpath_construct(INTERNAL_FUNCTION_PARAMETERS, zend_class_entry *
 	}
 
 	dom_xpath_object *intern = Z_XPATHOBJ_P(ZEND_THIS);
-	if (UNEXPECTED(intern->evaluation_depth > 0)) {
-		zend_throw_error(NULL, "Cannot call %pS::__construct() while an XPath evaluation is in progress",
-			Z_OBJCE_P(ZEND_THIS)->name);
+	if (dom_xpath_throw_if_evaluating(intern, Z_OBJCE_P(ZEND_THIS)->name, "__construct")) {
 		RETURN_THROWS();
 	}
 
@@ -262,6 +270,9 @@ PHP_METHOD(DOMXPath, registerNamespace)
 	}
 
 	dom_xpath_object *intern = Z_XPATHOBJ_P(ZEND_THIS);
+	if (dom_xpath_throw_if_evaluating(intern, Z_OBJCE_P(ZEND_THIS)->name, "registerNamespace")) {
+		RETURN_THROWS();
+	}
 
 	xmlXPathContextPtr ctxp = intern->dom.ptr;
 	if (ctxp == NULL) {
@@ -539,6 +550,10 @@ PHP_METHOD(DOMXPath, registerPhpFunctions)
 		Z_PARAM_ARRAY_HT_OR_STR_OR_NULL(callable_ht, callable_name)
 	ZEND_PARSE_PARAMETERS_END();
 
+	if (dom_xpath_throw_if_evaluating(intern, Z_OBJCE_P(ZEND_THIS)->name, "registerPhpFunctions")) {
+		RETURN_THROWS();
+	}
+
 	php_dom_xpath_callbacks_update_method_handler(
 		&intern->xpath_callbacks,
 		intern->dom.ptr,
@@ -569,6 +584,11 @@ PHP_METHOD(DOMXPath, registerPhpFunctionNS)
 		Z_PARAM_PATH_STR(name)
 		Z_PARAM_FUNC_NO_TRAMPOLINE_FREE(fci, fcc)
 	ZEND_PARSE_PARAMETERS_END();
+
+	if (dom_xpath_throw_if_evaluating(intern, Z_OBJCE_P(ZEND_THIS)->name, "registerPhpFunctionNS")) {
+		zend_release_fcall_info_cache(&fcc);
+		RETURN_THROWS();
+	}
 
 	if (zend_string_equals_literal(namespace, "http://php.net/xpath")) {
 		zend_release_fcall_info_cache(&fcc);

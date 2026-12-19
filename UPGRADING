@@ -54,6 +54,10 @@ PHP 8.7 UPGRADE NOTES
     document with XSLTProcessor throws the same exception, unless the
     processor copies the document (cloneDocument set to true before
     importStylesheet() is called).
+  . DOMXPath::registerNamespace(), registerPhpFunctions() and
+    registerPhpFunctionNS() (and the Dom\XPath equivalents) now throw an
+    Error when called from a callback while that object is evaluating an
+    expression, as __construct() already did.
   . Following the HTML Standard, Dom\HTMLDocument and innerHTML now parse
     "<?" followed by a letter or "_" as a Dom\ProcessingInstruction instead of
     a Dom\Comment, and the HTML serializer now ends a processing instruction
