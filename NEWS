@@ -239,6 +239,9 @@ PHP                                                                        NEWS
     by return-value validation errors. (Ilia Alshanetsky)
   . Fixed calling SessionHandler::open() twice without an intervening
     close() when re-initializing an active session. (Ilia Alshanetsky)
+  . Invalid session.cache_limiter values and negative session.cache_expire
+    values are now rejected; the first dropped cache headers silently. (Ilia
+    Alshanetsky)
 
 - SimpleXML:
   . Fixed bug GH-12171 (SimpleXML property-proxy equality ignores element
