@@ -2580,6 +2580,8 @@ PHP_FUNCTION(imagegammacorrect)
 	im = php_gd_libgdimageptr_from_zval_p(IM);
 
 	if (gdImageTrueColor(im))	{
+		int alpha_blending = im->alphaBlendingFlag;
+		gdImageAlphaBlending(im, gdEffectReplace);
 		for (int y = 0; y < gdImageSY(im); y++)	{
 			for (int x = 0; x < gdImageSX(im); x++)	{
 				int c = gdImageGetPixel(im, x, y);
@@ -2593,6 +2595,7 @@ PHP_FUNCTION(imagegammacorrect)
 				);
 			}
 		}
+		gdImageAlphaBlending(im, alpha_blending);
 		RETURN_TRUE;
 	}
 
