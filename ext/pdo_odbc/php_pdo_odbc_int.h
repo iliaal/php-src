@@ -160,6 +160,7 @@ typedef struct {
 	SQLSMALLINT scale;
 	SQLULEN precision;
 	char *outbuf;
+	zval exec_value;
 	unsigned is_unicode:1;
 	unsigned _spare:31;
 } pdo_odbc_param;
