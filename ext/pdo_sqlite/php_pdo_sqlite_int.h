@@ -50,6 +50,8 @@ typedef struct {
 	pdo_sqlite_error_info einfo;
 	struct pdo_sqlite_func *funcs;
 	struct pdo_sqlite_collation *collations;
+	unsigned extension_loaded:1;
+	unsigned reset_failed:1;
 } pdo_sqlite_db_handle;
 
 typedef struct {

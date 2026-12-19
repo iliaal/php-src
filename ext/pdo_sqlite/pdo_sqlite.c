@@ -112,6 +112,7 @@ PHP_METHOD(Pdo_Sqlite, loadExtension)
 	/* This only enables extension loading for the C api, not for SQL */
 	sqlite3_db_config(sqlite_handle, SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION, 1, NULL);
 
+	db_handle->extension_loaded = 1;
 	if (sqlite3_load_extension(sqlite_handle, fullpath, 0, &errtext) != SQLITE_OK) {
 		zend_throw_exception_ex(php_pdo_get_exception(), 0, "Unable to load extension \"%s\"", errtext);
 		sqlite3_free(errtext);
