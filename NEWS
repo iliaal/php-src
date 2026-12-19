@@ -159,6 +159,9 @@ PHP                                                                        NEWS
 - SAPI:
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
+  . Fixed lsphp ignoring -n in CLI mode, leaving PHP_SELF and SCRIPT_NAME
+    empty, and exiting with the wrong status for usage and file errors. (Ilia
+    Alshanetsky)
 
 - Session:
   . Fixed upload progress cleanup creating a session and sending a session
