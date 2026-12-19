@@ -146,6 +146,27 @@ static void ps_files_close(ps_files *data)
 	}
 }
 
+#ifndef PHP_WIN32
+static bool ps_files_uid_accepted(uid_t uid)
+{
+	return uid == 0 || uid == getuid() || uid == geteuid() || getuid() == 0;
+}
+#endif
+
+static int ps_files_lstat(const char *path, zend_stat_t *sbuf)
+{
+	if (!IS_ABSOLUTE_PATH(path, strlen(path))) {
+		char cwd[MAXPATHLEN];
+		char full[MAXPATHLEN];
+		if (!VCWD_GETCWD(cwd, sizeof(cwd))
+				|| (size_t) snprintf(full, sizeof(full), "%s%c%s", cwd, PHP_DIR_SEPARATOR, path) >= sizeof(full)) {
+			return -1;
+		}
+		return php_sys_lstat(full, sbuf);
+	}
+	return php_sys_lstat(path, sbuf);
+}
+
 static void ps_files_open(ps_files *data, /* const */ zend_string *key)
 {
 	char buf[MAXPATHLEN];
@@ -191,7 +212,7 @@ static void ps_files_open(ps_files *data, /* const */ zend_string *key)
 			   accessed by backend with root permissions to execute some system tasks.
 
 			   */
-			if (zend_fstat(data->fd, &sbuf) || (sbuf.st_uid != 0 && sbuf.st_uid != getuid() && sbuf.st_uid != geteuid() && getuid() != 0)) {
+			if (zend_fstat(data->fd, &sbuf) || !ps_files_uid_accepted(sbuf.st_uid)) {
 				close(data->fd);
 				data->fd = -1;
 				php_error_docref(NULL, E_WARNING, "Session data file is not created by your uid");
@@ -696,7 +717,20 @@ PS_CREATE_SID_FUNC(files)
  */
 PS_VALIDATE_SID_FUNC(files)
 {
+	char buf[MAXPATHLEN];
+	zend_stat_t sbuf = {0};
 	PS_FILES_DATA;
 
-	return ps_files_key_exists(data, key);
+	if (!ps_files_path_create(buf, sizeof(buf), data, key)) {
+		return FAILURE;
+	}
+	if (ps_files_lstat(buf, &sbuf) != 0 || !S_ISREG(sbuf.st_mode)) {
+		return FAILURE;
+	}
+#ifndef PHP_WIN32
+	if (!ps_files_uid_accepted(sbuf.st_uid)) {
+		return FAILURE;
+	}
+#endif
+	return SUCCESS;
 }
