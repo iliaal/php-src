@@ -33,6 +33,9 @@ PHP                                                                        NEWS
     CURLOPT_POSTFIELDS. (Sjoerd Langkemper)
 
 - Date:
+  . Fixed Date serialization dropping a property that shares its name with an
+    internal field, such as a public $date on a DateTime subclass.
+    (Ilia Alshanetsky)
   . Fixed bug GH-26032 (DateTimeZone->getTransitions() includes too-early
     results on 32-bit platforms, which are then garbled). (Derick)
 

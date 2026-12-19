@@ -359,6 +359,11 @@ static zval *date_period_get_property_ptr_ptr(zend_object *object, zend_string *
 static void date_period_unset_property(zend_object *object, zend_string *name, void **cache_slot);
 static HashTable *date_period_get_properties_for(zend_object *object, zend_prop_purpose purpose);
 static int date_object_compare_timezone(zval *tz1, zval *tz2);
+static bool date_time_is_internal_property(const zend_string *name);
+static bool date_timezone_is_internal_property(const zend_string *name);
+static bool date_interval_is_internal_property(const zend_string *name);
+static bool date_interval_is_serialization_field(const zend_string *name);
+static bool date_period_is_internal_property(const zend_string *name);
 
 /* {{{ Module struct */
 zend_module_entry date_module_entry = {
@@ -2159,6 +2164,8 @@ static zend_object *date_object_clone_interval(zend_object *this_ptr) /* {{{ */
 	zend_objects_clone_members(&new_obj->std, &old_obj->std);
 	new_obj->civil_or_wall = old_obj->civil_or_wall;
 	new_obj->from_string = old_obj->from_string;
+	new_obj->synthesized_from_string = old_obj->synthesized_from_string;
+	new_obj->synthesized_date_string = old_obj->synthesized_date_string;
 	if (old_obj->date_string) {
 		new_obj->date_string = zend_string_copy(old_obj->date_string);
 	}
@@ -2233,7 +2240,34 @@ static HashTable *date_object_get_properties_interval(zend_object *object) /* {{
 		props = object->properties = zend_array_dup(props);
 	}
 
+	zval *existing_from_string = zend_hash_str_find(props, "from_string", sizeof("from_string") - 1);
+	zval *existing_date_string = zend_hash_str_find(props, "date_string", sizeof("date_string") - 1);
+	bool had_from_string = existing_from_string != NULL;
+	bool had_date_string = existing_date_string != NULL;
+	zval saved_from_string, saved_date_string;
+	ZVAL_UNDEF(&saved_from_string);
+	ZVAL_UNDEF(&saved_date_string);
+	if (existing_from_string) {
+		ZVAL_DEINDIRECT(existing_from_string);
+		ZVAL_COPY(&saved_from_string, existing_from_string);
+	}
+	if (existing_date_string) {
+		ZVAL_DEINDIRECT(existing_date_string);
+		ZVAL_COPY(&saved_date_string, existing_date_string);
+	}
 	date_interval_object_to_hash(intervalobj, props);
+	if (had_from_string) {
+		zend_hash_str_update(props, "from_string", sizeof("from_string") - 1, &saved_from_string);
+	}
+	if (had_date_string) {
+		zend_hash_str_update(props, "date_string", sizeof("date_string") - 1, &saved_date_string);
+	}
+	if (!had_from_string) {
+		intervalobj->synthesized_from_string = true;
+	}
+	if (intervalobj->from_string && !had_date_string) {
+		intervalobj->synthesized_date_string = true;
+	}
 
 	return props;
 } /* }}} */
@@ -2328,19 +2362,134 @@ static void date_object_free_storage_period(zend_object *object) /* {{{ */
 	zend_object_std_dtor(&intern->std);
 } /* }}} */
 
-static void add_common_properties(HashTable *myht, zend_object *zobj)
+typedef bool (*date_internal_property_fn)(const zend_string *name);
+
+static void add_serialized_properties(HashTable *myht, HashTable *common, date_internal_property_fn is_internal, bool force_nest)
 {
-	HashTable *common;
 	zend_string *name;
 	zval *prop;
-
-	common = zend_std_get_properties(zobj);
+	bool nest_properties = force_nest;
+	zend_ulong index;
 
 	ZEND_HASH_FOREACH_STR_KEY_VAL_IND(common, name, prop) {
-		if (zend_hash_add(myht, name, prop) != NULL) {
+		if (name && (is_internal(name) || ZEND_HANDLE_NUMERIC(name, index) || zend_string_equals_literal(name, "\0properties"))) {
+			nest_properties = true;
+			break;
+		}
+	} ZEND_HASH_FOREACH_END();
+
+	HashTable *target = myht;
+	if (nest_properties) {
+		zval members;
+		array_init_size(&members, zend_hash_num_elements(common));
+		zend_hash_str_add_new(myht, "\0properties", sizeof("\0properties") - 1, &members);
+		target = Z_ARRVAL(members);
+	}
+
+	ZEND_HASH_FOREACH_STR_KEY_VAL_IND(common, name, prop) {
+		if (!name) {
+			continue;
+		}
+		zval *added = nest_properties && ZEND_HANDLE_NUMERIC(name, index)
+			&& (zend_long) index >= INT32_MIN && (zend_long) index <= INT32_MAX
+			? zend_hash_index_add(target, index, prop)
+			: zend_hash_add(target, name, prop);
+		if (added != NULL) {
 			Z_TRY_ADDREF_P(prop);
 		}
 	} ZEND_HASH_FOREACH_END();
+}
+
+static void add_common_properties(HashTable *myht, zend_object *zobj, date_internal_property_fn is_internal)
+{
+	add_serialized_properties(myht, zend_std_get_properties(zobj), is_internal, false);
+}
+
+static bool date_interval_is_handler_field(const zend_string *name)
+{
+	return zend_string_equals_literal(name, "y")
+		|| zend_string_equals_literal(name, "m")
+		|| zend_string_equals_literal(name, "d")
+		|| zend_string_equals_literal(name, "h")
+		|| zend_string_equals_literal(name, "i")
+		|| zend_string_equals_literal(name, "s")
+		|| zend_string_equals_literal(name, "f")
+		|| zend_string_equals_literal(name, "invert")
+		|| zend_string_equals_literal(name, "days");
+}
+
+static void add_interval_properties(HashTable *myht, zend_object *zobj, bool force_nest)
+{
+	HashTable *common = zend_std_get_properties(zobj);
+	HashTable *real = zend_new_array(zend_hash_num_elements(common));
+	zend_string *name;
+	zval *prop;
+
+	for (int i = 0; i < zobj->ce->default_properties_count; i++) {
+		zend_property_info *info = zobj->ce->properties_info_table[i];
+		if (!info || date_interval_is_handler_field(info->name)) {
+			continue;
+		}
+		prop = OBJ_PROP(zobj, info->offset);
+		if (Z_TYPE_P(prop) == IS_UNDEF) {
+			continue;
+		}
+		zend_hash_add_new(real, info->name, prop);
+		Z_TRY_ADDREF_P(prop);
+	}
+
+	ZEND_HASH_FOREACH_STR_KEY_VAL_IND(common, name, prop) {
+		if (!name || date_interval_is_handler_field(name) || zend_hash_exists(real, name)) {
+			continue;
+		}
+		zval *internal = zend_hash_find(myht, name);
+		php_interval_obj *intervalobj = php_interval_obj_from_obj(zobj);
+		if (internal && ((intervalobj->synthesized_from_string && zend_string_equals_literal(name, "from_string"))
+				|| (intervalobj->synthesized_date_string && zend_string_equals_literal(name, "date_string")))) {
+			if ((Z_TYPE_P(prop) == IS_TRUE || Z_TYPE_P(prop) == IS_FALSE)
+					&& Z_TYPE_P(prop) == Z_TYPE_P(internal)) {
+				continue;
+			}
+			if (Z_TYPE_P(prop) == IS_STRING && Z_TYPE_P(internal) == IS_STRING
+					&& zend_string_equals(Z_STR_P(prop), Z_STR_P(internal))) {
+				continue;
+			}
+		}
+		if (zend_hash_add(real, name, prop) != NULL) {
+			Z_TRY_ADDREF_P(prop);
+		}
+	} ZEND_HASH_FOREACH_END();
+
+	add_serialized_properties(myht, real, date_interval_is_serialization_field, force_nest);
+	zend_array_destroy(real);
+}
+
+static void restore_serialized_properties(zval *object, const HashTable *myht, date_internal_property_fn is_internal, date_internal_property_fn is_field)
+{
+	zend_string *prop_name;
+	zval *prop_val;
+	zval *nested = zend_hash_str_find(myht, "\0properties", sizeof("\0properties") - 1);
+	if (nested) {
+		ZVAL_DEREF(nested);
+	}
+	if (nested && Z_TYPE_P(nested) != IS_ARRAY) {
+		nested = NULL;
+	}
+
+	ZEND_HASH_FOREACH_STR_KEY_VAL(myht, prop_name, prop_val) {
+		if (!prop_name || (Z_TYPE_P(prop_val) == IS_REFERENCE)
+				|| zend_string_equals_literal(prop_name, "\0properties")
+				|| is_internal(prop_name)
+				|| (is_field(prop_name)
+					&& (nested || (ZSTR_LEN(prop_name) > 0 && ZSTR_VAL(prop_name)[0] == '\0')))) {
+			continue;
+		}
+		update_property(Z_OBJ_P(object), prop_name, prop_val);
+	} ZEND_HASH_FOREACH_END();
+
+	if (nested) {
+		object_properties_load(Z_OBJ_P(object), Z_ARRVAL_P(nested));
+	}
 }
 
 /* Advanced Interface */
@@ -2974,7 +3123,7 @@ PHP_METHOD(DateTime, __serialize)
 	myht = Z_ARRVAL_P(return_value);
 	date_object_to_hash(dateobj, myht);
 
-	add_common_properties(myht, &dateobj->std);
+	add_common_properties(myht, &dateobj->std, date_time_is_internal_property);
 }
 /* }}} */
 
@@ -2994,7 +3143,7 @@ PHP_METHOD(DateTimeImmutable, __serialize)
 	myht = Z_ARRVAL_P(return_value);
 	date_object_to_hash(dateobj, myht);
 
-	add_common_properties(myht, &dateobj->std);
+	add_common_properties(myht, &dateobj->std, date_time_is_internal_property);
 }
 /* }}} */
 
@@ -3012,15 +3161,7 @@ static bool date_time_is_internal_property(const zend_string *name)
 
 static void restore_custom_datetime_properties(zval *object, const HashTable *myht)
 {
-	zend_string      *prop_name;
-	zval             *prop_val;
-
-	ZEND_HASH_FOREACH_STR_KEY_VAL(myht, prop_name, prop_val) {
-		if (!prop_name || (Z_TYPE_P(prop_val) == IS_REFERENCE) || date_time_is_internal_property(prop_name)) {
-			continue;
-		}
-		update_property(Z_OBJ_P(object), prop_name, prop_val);
-	} ZEND_HASH_FOREACH_END();
+	restore_serialized_properties(object, myht, date_time_is_internal_property, date_time_is_internal_property);
 }
 
 /* {{{ */
@@ -4188,7 +4329,7 @@ PHP_METHOD(DateTimeZone, __serialize)
 	myht = Z_ARRVAL_P(return_value);
 	date_timezone_object_to_hash(tzobj, myht);
 
-	add_common_properties(myht, &tzobj->std);
+	add_common_properties(myht, &tzobj->std, date_timezone_is_internal_property);
 }
 /* }}} */
 
@@ -4205,15 +4346,7 @@ static bool date_timezone_is_internal_property(const zend_string *name)
 
 static void restore_custom_datetimezone_properties(zval *object, const HashTable *myht)
 {
-	zend_string      *prop_name;
-	zval             *prop_val;
-
-	ZEND_HASH_FOREACH_STR_KEY_VAL(myht, prop_name, prop_val) {
-		if (!prop_name || (Z_TYPE_P(prop_val) == IS_REFERENCE) || date_timezone_is_internal_property(prop_name)) {
-			continue;
-		}
-		update_property(Z_OBJ_P(object), prop_name, prop_val);
-	} ZEND_HASH_FOREACH_END();
+	restore_serialized_properties(object, myht, date_timezone_is_internal_property, date_timezone_is_internal_property);
 }
 
 /* {{{ */
@@ -4586,6 +4719,12 @@ static zval *date_interval_write_property(zend_object *object, zend_string *name
 
 	obj = php_interval_obj_from_obj(object);
 
+	if (zend_string_equals_literal(name, "from_string")) {
+		obj->synthesized_from_string = false;
+	} else if (zend_string_equals_literal(name, "date_string")) {
+		obj->synthesized_date_string = false;
+	}
+
 	if (!obj->initialized) {
 		return zend_std_write_property(object, name, value, cache_slot);
 	}
@@ -4667,6 +4806,16 @@ PHP_METHOD(DateInterval, __construct)
 
 static void php_date_interval_initialize_from_hash(php_interval_obj *intobj, const HashTable *myht) /* {{{ */
 {
+	if (intobj->std.properties) {
+		if (intobj->synthesized_from_string) {
+			zend_hash_str_del(intobj->std.properties, "from_string", sizeof("from_string") - 1);
+		}
+		if (intobj->synthesized_date_string) {
+			zend_hash_str_del(intobj->std.properties, "date_string", sizeof("date_string") - 1);
+		}
+	}
+	intobj->synthesized_from_string = false;
+	intobj->synthesized_date_string = false;
 	/* If we have a date_string, use that instead */
 	const zval *date_str = zend_hash_str_find(myht, "date_string", strlen("date_string"));
 	if (date_str && Z_TYPE_P(date_str) == IS_STRING) {
@@ -4823,8 +4972,42 @@ PHP_METHOD(DateInterval, __serialize)
 	array_init(return_value);
 	myht = Z_ARRVAL_P(return_value);
 	date_interval_object_to_hash(intervalobj, myht);
+	bool hidden_state = false;
+	if (!intervalobj->from_string && intervalobj->diff) {
+		zval zv;
+		if (intervalobj->diff->have_weekday_relative) {
+			hidden_state = true;
+			ZVAL_LONG(&zv, intervalobj->diff->weekday);
+			zend_hash_str_update(myht, "weekday", sizeof("weekday") - 1, &zv);
+			ZVAL_LONG(&zv, intervalobj->diff->weekday_behavior);
+			zend_hash_str_update(myht, "weekday_behavior", sizeof("weekday_behavior") - 1, &zv);
+			ZVAL_LONG(&zv, intervalobj->diff->have_weekday_relative);
+			zend_hash_str_update(myht, "have_weekday_relative", sizeof("have_weekday_relative") - 1, &zv);
+		}
+		if (intervalobj->diff->have_special_relative) {
+			hidden_state = true;
+			ZVAL_LONG(&zv, intervalobj->diff->special.type);
+			zend_hash_str_update(myht, "special_type", sizeof("special_type") - 1, &zv);
+			if (intervalobj->diff->special.amount >= ZEND_LONG_MIN
+					&& intervalobj->diff->special.amount <= ZEND_LONG_MAX) {
+				ZVAL_LONG(&zv, (zend_long) intervalobj->diff->special.amount);
+			} else {
+				char amount[DATE_I64_BUF_LEN];
+				DATE_I64A(intervalobj->diff->special.amount, amount, sizeof(amount));
+				ZVAL_STRING(&zv, amount);
+			}
+			zend_hash_str_update(myht, "special_amount", sizeof("special_amount") - 1, &zv);
+			ZVAL_LONG(&zv, intervalobj->diff->have_special_relative);
+			zend_hash_str_update(myht, "have_special_relative", sizeof("have_special_relative") - 1, &zv);
+		}
+		if (intervalobj->diff->first_last_day_of > 0) {
+			hidden_state = true;
+			ZVAL_LONG(&zv, intervalobj->diff->first_last_day_of);
+			zend_hash_str_update(myht, "first_last_day_of", sizeof("first_last_day_of") - 1, &zv);
+		}
+	}
 
-	add_common_properties(myht, &intervalobj->std);
+	add_interval_properties(myht, &intervalobj->std, hidden_state);
 }
 /* }}} */
 
@@ -4848,17 +5031,34 @@ static bool date_interval_is_internal_property(const zend_string *name)
 	return false;
 }
 
+static bool date_interval_is_serialization_field(const zend_string *name)
+{
+	if (ZSTR_LEN(name) > 0 && ZSTR_VAL(name)[0] == '\0') {
+		const char *class_name, *prop_name;
+		size_t prop_name_len;
+		if (zend_unmangle_property_name_ex(name, &class_name, &prop_name, &prop_name_len) == SUCCESS) {
+			zend_string *unmangled = zend_string_init(prop_name, prop_name_len, false);
+			bool handler = date_interval_is_handler_field(unmangled);
+			zend_string_release_ex(unmangled, false);
+			if (handler) {
+				return true;
+			}
+		}
+	}
+	return date_interval_is_internal_property(name)
+		|| zend_string_equals_literal(name, "weekday")
+		|| zend_string_equals_literal(name, "weekday_behavior")
+		|| zend_string_equals_literal(name, "first_last_day_of")
+		|| zend_string_equals_literal(name, "special_type")
+		|| zend_string_equals_literal(name, "special_amount")
+		|| zend_string_equals_literal(name, "have_weekday_relative")
+		|| zend_string_equals_literal(name, "have_special_relative")
+		|| zend_string_equals_literal(name, "civil_or_wall");
+}
+
 static void restore_custom_dateinterval_properties(zval *object, const HashTable *myht)
 {
-	zend_string      *prop_name;
-	zval             *prop_val;
-
-	ZEND_HASH_FOREACH_STR_KEY_VAL(myht, prop_name, prop_val) {
-		if (!prop_name || (Z_TYPE_P(prop_val) == IS_REFERENCE) || date_interval_is_internal_property(prop_name)) {
-			continue;
-		}
-		update_property(Z_OBJ_P(object), prop_name, prop_val);
-	} ZEND_HASH_FOREACH_END();
+	restore_serialized_properties(object, myht, date_interval_is_internal_property, date_interval_is_serialization_field);
 }
 
 
@@ -5938,7 +6138,7 @@ PHP_METHOD(DatePeriod, __serialize)
 	myht = Z_ARRVAL_P(return_value);
 	date_period_object_to_hash(period_obj, myht);
 
-	add_common_properties(myht, &period_obj->std);
+	add_common_properties(myht, &period_obj->std, date_period_is_internal_property);
 }
 /* }}} */
 
@@ -5965,15 +6165,7 @@ static bool date_period_is_internal_property(const zend_string *name)
 
 static void restore_custom_dateperiod_properties(zval *object, const HashTable *myht)
 {
-	zend_string      *prop_name;
-	zval             *prop_val;
-
-	ZEND_HASH_FOREACH_STR_KEY_VAL(myht, prop_name, prop_val) {
-		if (!prop_name || (Z_TYPE_P(prop_val) == IS_REFERENCE) || date_period_is_internal_property(prop_name)) {
-			continue;
-		}
-		update_property(Z_OBJ_P(object), prop_name, prop_val);
-	} ZEND_HASH_FOREACH_END();
+	restore_serialized_properties(object, myht, date_period_is_internal_property, date_period_is_internal_property);
 }
 
 /* {{{ */
