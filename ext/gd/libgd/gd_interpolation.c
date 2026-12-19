@@ -1529,7 +1529,7 @@ static gdImagePtr gdImageRotateNearestNeighbour(gdImagePtr src, const float degr
             long m = (long)floor(src_y + 0.5);
             long n = (long)floor(src_x + 0.5);
 
-            if ((m > 0) && (m < src_h - 1) && (n > 0) && (n < src_w - 1)) {
+            if ((m >= 0) && (m < src_h) && (n >= 0) && (n < src_w)) {
                 if (dst_offset_y < new_height) {
                     dst->tpixels[dst_offset_y][dst_offset_x++] = src->tpixels[m][n];
                 }
