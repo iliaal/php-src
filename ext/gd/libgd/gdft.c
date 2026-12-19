@@ -572,6 +572,7 @@ static void *fontFetch(char **error, void *key)
     a->flags = b->flags;
     a->library = b->library;
     a->fontpath = NULL;
+    a->face = NULL;
 
 #ifdef HAVE_LIBFONTCONFIG
     if (!useFontConfig(b->flags))
@@ -613,6 +614,9 @@ static void *fontFetch(char **error, void *key)
     }
 
     if (err) {
+        if (a->face) {
+            FT_Done_Face(a->face);
+        }
         GD_FT_CACHE_FREE(a->fontlist);
         GD_FT_CACHE_FREE(a->fontpath);
         GD_FT_CACHE_FREE(a);
@@ -1083,7 +1087,8 @@ gdImageStringFTEx(gdImagePtr im, int *brect, int fg, const char *fontlist, doubl
     fontkey_t fontkey;
     const char *next;
     char *tmpstr = 0;
-    uint32_t *text;
+    uint32_t *text = NULL;
+    char *error = NULL;
     glyphInfo *info = NULL;
     ssize_t count;
     int render = (im && (im->trueColor || (fg <= 255 && fg >= -255)));
@@ -1105,7 +1110,7 @@ gdImageStringFTEx(gdImagePtr im, int *brect, int fg, const char *fontlist, doubl
     gdCache_head_t *tc_cache;
     /* Tuneable horizontal and vertical resolution in dots per inch */
     int hdpi, vdpi, horiAdvance, vertAdvance, xshow_alloc = 0, xshow_pos = 0;
-    FT_Size platform_specific = NULL, platform_independent;
+    FT_Size platform_specific = NULL, platform_independent = NULL;
 
     if (strex) {
         if ((strex->flags & gdFTEX_LINESPACE) == gdFTEX_LINESPACE) {
@@ -1195,21 +1200,25 @@ gdImageStringFTEx(gdImagePtr im, int *brect, int fg, const char *fontlist, doubl
     FT_Set_Transform(face, &matrix, NULL);
 #endif
 
-    FT_New_Size(face, &platform_independent);
+    if (FT_New_Size(face, &platform_independent)) {
+        error = "Could not set character size";
+        goto cleanup;
+    }
     FT_Activate_Size(platform_independent);
     if (FT_Set_Char_Size(face, 0, (FT_F26Dot6)(ptsize * 64), METRIC_RES, METRIC_RES)) {
-        gdCacheDelete(tc_cache);
-        gdMutexUnlock(gdFontCacheMutex);
-        return "Could not set character size";
+        error = "Could not set character size";
+        goto cleanup;
     }
 
     if (render) {
-        FT_New_Size(face, &platform_specific);
+        if (FT_New_Size(face, &platform_specific)) {
+            error = "Could not set character size";
+            goto cleanup;
+        }
         FT_Activate_Size(platform_specific);
         if (FT_Set_Char_Size(face, 0, (FT_F26Dot6)(ptsize * 64), hdpi, vdpi)) {
-            gdCacheDelete(tc_cache);
-            gdMutexUnlock(gdFontCacheMutex);
-            return "Could not set character size";
+            error = "Could not set character size";
+            goto cleanup;
         }
     }
 
@@ -1266,10 +1275,8 @@ gdImageStringFTEx(gdImagePtr im, int *brect, int fg, const char *fontlist, doubl
     if (encodingfound) {
         FT_Set_Charmap(face, charmap);
     } else {
-        /* No character set found! */
-        gdCacheDelete(tc_cache);
-        gdMutexUnlock(gdFontCacheMutex);
-        return "No character set found";
+        error = "No character set found";
+        goto cleanup;
     }
 
 #ifndef JISX0208
@@ -1373,14 +1380,8 @@ gdImageStringFTEx(gdImagePtr im, int *brect, int fg, const char *fontlist, doubl
     count = textLayout(text, i, face, strex, &info);
 
     if (count < 0) {
-        gdFree(text);
-        gdFree(tmpstr);
-        gdCacheDelete(tc_cache);
-        gdMutexUnlock(gdFontCacheMutex);
-        if (info) {
-            gdFree(info);
-        }
-        return "Problem doing text layout";
+        error = "Problem doing text layout";
+        goto cleanup;
     }
 
     for (i = 0; i < count; i++) {
@@ -1414,26 +1415,16 @@ gdImageStringFTEx(gdImagePtr im, int *brect, int fg, const char *fontlist, doubl
                 xshow_alloc = 100;
                 strex->xshow = gdMalloc(xshow_alloc);
                 if (!strex->xshow) {
-                    if (tmpstr)
-                        gdFree(tmpstr);
-                    gdFree(text);
-                    gdCacheDelete(tc_cache);
-                    gdMutexUnlock(gdFontCacheMutex);
-                    gdFree(info);
-                    return "Problem allocating memory";
+                    error = "Problem allocating memory";
+                    goto cleanup;
                 }
                 xshow_pos = 0;
             } else if (xshow_pos + 20 > xshow_alloc) {
                 xshow_alloc += 100;
                 strex->xshow = gdReallocEx(strex->xshow, xshow_alloc);
                 if (!strex->xshow) {
-                    if (tmpstr)
-                        gdFree(tmpstr);
-                    gdFree(text);
-                    gdCacheDelete(tc_cache);
-                    gdMutexUnlock(gdFontCacheMutex);
-                    gdFree(info);
-                    return "Problem allocating memory";
+                    error = "Problem allocating memory";
+                    goto cleanup;
                 }
             }
             xshow_pos += sprintf(strex->xshow + xshow_pos, "%g ",
@@ -1449,13 +1440,8 @@ gdImageStringFTEx(gdImagePtr im, int *brect, int fg, const char *fontlist, doubl
         /* load glyph image into the slot (erase previous one) */
         err = FT_Load_Glyph(face, glyph_index, FT_LOAD_DEFAULT);
         if (err) {
-            if (tmpstr)
-                gdFree(tmpstr);
-            gdFree(text);
-            gdCacheDelete(tc_cache);
-            gdMutexUnlock(gdFontCacheMutex);
-            gdFree(info);
-            return "Problem loading glyph";
+            error = "Problem loading glyph";
+            goto cleanup;
         }
 
         horiAdvance = info[i].x_advance;
@@ -1506,13 +1492,8 @@ gdImageStringFTEx(gdImagePtr im, int *brect, int fg, const char *fontlist, doubl
              * with scaling */
             err = FT_Load_Glyph(face, glyph_index, render_mode);
             if (err) {
-                if (tmpstr)
-                    gdFree(tmpstr);
-                gdFree(text);
-                gdCacheDelete(tc_cache);
-                gdMutexUnlock(gdFontCacheMutex);
-                gdFree(info);
-                return "Problem loading glyph";
+                error = "Problem loading glyph";
+                goto cleanup;
             }
 
             /* load and transform glyph image */
@@ -1522,13 +1503,8 @@ gdImageStringFTEx(gdImagePtr im, int *brect, int fg, const char *fontlist, doubl
                 err = FT_Glyph_To_Bitmap(&image, ft_render_mode_normal, 0, 1);
                 if (err) {
                     FT_Done_Glyph(image);
-                    if (tmpstr)
-                        gdFree(tmpstr);
-                    gdFree(text);
-                    gdCacheDelete(tc_cache);
-                    gdMutexUnlock(gdFontCacheMutex);
-                    gdFree(info);
-                    return "Problem rendering glyph";
+                    error = "Problem rendering glyph";
+                    goto cleanup;
                 }
             }
 
@@ -1549,11 +1525,6 @@ gdImageStringFTEx(gdImagePtr im, int *brect, int fg, const char *fontlist, doubl
 
         penf.x += horiAdvance;
         penf.y += vertAdvance;
-    }
-
-    gdFree(text);
-    if (info) {
-        gdFree(info);
     }
 
     /* Save the (unkerned) advance from the last character in the xshow vector
@@ -1580,15 +1551,23 @@ gdImageStringFTEx(gdImagePtr im, int *brect, int fg, const char *fontlist, doubl
         brect[7] = y - (total_min.x * sin_a - total_min.y * cos_a) * scaley;
     }
 
-    FT_Done_Size(platform_independent);
-    if (render)
+cleanup:
+    if (platform_independent) {
+        FT_Done_Size(platform_independent);
+    }
+    if (platform_specific) {
         FT_Done_Size(platform_specific);
-
-    if (tmpstr)
+    }
+    gdFree(text);
+    if (info) {
+        gdFree(info);
+    }
+    if (tmpstr) {
         gdFree(tmpstr);
+    }
     gdCacheDelete(tc_cache);
     gdMutexUnlock(gdFontCacheMutex);
-    return (char *)NULL;
+    return error;
 }
 
 #endif /* HAVE_LIBFREETYPE */
