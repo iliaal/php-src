@@ -117,6 +117,18 @@ typedef struct _php_session_rfc1867_progress {
 	zval      current_file;         /* array of currently uploading file */
 } php_session_rfc1867_progress;
 
+typedef struct _php_ps_mod_user_names {
+	zval ps_open;
+	zval ps_close;
+	zval ps_read;
+	zval ps_write;
+	zval ps_destroy;
+	zval ps_gc;
+	zval ps_create_sid;
+	zval ps_validate_sid;
+	zval ps_update_timestamp;
+} php_ps_mod_user_names;
+
 typedef struct _php_ps_globals {
 	zend_string *save_path;
 	zend_string *session_name;
@@ -165,17 +177,7 @@ typedef struct _php_ps_globals {
 		bool set_handler;     /* state if session module i setting handler or not */
 		zend_string *session_started_filename;
 		uint32_t session_started_lineno;
-		struct {
-			zval ps_open;
-			zval ps_close;
-			zval ps_read;
-			zval ps_write;
-			zval ps_destroy;
-			zval ps_gc;
-			zval ps_create_sid;
-			zval ps_validate_sid;
-			zval ps_update_timestamp;
-		} mod_user_names;
+		php_ps_mod_user_names mod_user_names;
 
 		zend_string *session_vars; /* serialized original session data */
 		const struct ps_serializer_struct *serializer;

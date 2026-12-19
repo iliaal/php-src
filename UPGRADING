@@ -112,6 +112,10 @@ PHP 8.7 UPGRADE NOTES
     now emits a warning and leaves the setting unchanged. Previously such a
     value was appended to the Set-Cookie header verbatim, which let an
     application terminate one attribute and append further ones.
+  . The deprecated procedural session_set_save_handler() form now clears
+    the create_sid, validateId, and updateTimestamp callbacks when the
+    new handler doesn't supply them. It previously kept calling the
+    previous handler's optional callbacks, unlike the object form.
 
 - Standard:
   . ini_get_all() now matches extension names case-insensitively using ASCII

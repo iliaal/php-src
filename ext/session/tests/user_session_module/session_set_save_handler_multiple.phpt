@@ -83,7 +83,6 @@ New handlers:
 
 Deprecated: session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated in %s on line %d
 Open
-Validate ID
 Read
 array(1) {
   ["OLD_ID"]=>
