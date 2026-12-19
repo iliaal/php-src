@@ -231,6 +231,9 @@ PHP                                                                        NEWS
     set to an empty string. (Ilia Alshanetsky)
 
 - Session:
+  . Fixed a session staying active and writable when __wakeup(),
+    __unserialize(), or an autoloader threw while its data was decoded.
+    (Ilia Alshanetsky)
   . Fixed php_serialize session data with a non-array top-level value being
     accepted as $_SESSION. (jorgsowa)
   . Fixed session_start() continuing after a failed create_sid() when

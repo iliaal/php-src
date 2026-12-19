@@ -107,6 +107,11 @@ PHP 8.7 UPGRADE NOTES
     restore the previous behavior.
 
 - Session:
+  . When __wakeup(), __unserialize(), or an autoloader throws while session
+    data is decoded, the exception still propagates but the session is now
+    aborted instead of staying active with partly initialized objects. The
+    stored record is kept, so a transient failure can succeed on a later
+    request.
   . Setting session.cookie_path to a value containing one of ";\r\n", or
     session.cookie_domain to a value containing one of ",; \t\r\n\013\014",
     now emits a warning and leaves the setting unchanged. Previously such a
