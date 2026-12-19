@@ -295,6 +295,29 @@ zend_string *dblib_handle_last_id(pdo_dbh_t *dbh, const zend_string *name)
 	return ret_id;
 }
 
+static bool dblib_timeout_is_valid(zend_long timeout)
+{
+	if (timeout < 0 || timeout > INT_MAX) {
+		zend_value_error("PDO dblib timeout must be between 0 and %d seconds", INT_MAX);
+		return false;
+	}
+	return true;
+}
+
+static bool dblib_read_timeout(zval *options, unsigned attr, int default_timeout, int *timeout)
+{
+	zval *option = zend_hash_index_find_deref(Z_ARRVAL_P(options), attr);
+	zend_long value = default_timeout;
+	if (option && !pdo_get_long_param(&value, option)) {
+		return false;
+	}
+	if (!dblib_timeout_is_valid(value)) {
+		return false;
+	}
+	*timeout = (int) value;
+	return true;
+}
+
 static bool dblib_set_attr(pdo_dbh_t *dbh, zend_long attr, zval *val)
 {
 	pdo_dblib_db_handle *H = (pdo_dblib_db_handle *)dbh->driver_data;
@@ -308,12 +331,20 @@ static bool dblib_set_attr(pdo_dbh_t *dbh, zend_long attr, zval *val)
 			}
 			H->assume_national_character_set_strings = lval == PDO_PARAM_STR_NATL ? 1 : 0;
 			return true;
+		case PDO_DBLIB_ATTR_CONNECTION_TIMEOUT:
+			if (!pdo_get_long_param(&lval, val) || !dblib_timeout_is_valid(lval)) {
+				return false;
+			}
+			return SUCCEED == dbsetlogintime((int) lval);
 		case PDO_ATTR_TIMEOUT:
 		case PDO_DBLIB_ATTR_QUERY_TIMEOUT:
 			if (!pdo_get_long_param(&lval, val)) {
 				return false;
 			}
-			return SUCCEED == dbsettime(lval);
+			if (!dblib_timeout_is_valid(lval)) {
+				return false;
+			}
+			return SUCCEED == dbsettime((int) lval);
 		case PDO_DBLIB_ATTR_STRINGIFY_UNIQUEIDENTIFIER:
 			if (!pdo_get_bool_param(&bval, val)) {
 				return false;
@@ -523,15 +554,13 @@ static int pdo_dblib_handle_factory(pdo_dbh_t *dbh, zval *driver_options)
 	}
 
 	if (driver_options) {
-		int connect_timeout = pdo_attr_lval(driver_options, PDO_DBLIB_ATTR_CONNECTION_TIMEOUT, -1);
-		int query_timeout = pdo_attr_lval(driver_options, PDO_DBLIB_ATTR_QUERY_TIMEOUT, -1);
-		int timeout = pdo_attr_lval(driver_options, PDO_ATTR_TIMEOUT, 30);
-
-		if (connect_timeout == -1) {
-			connect_timeout = timeout;
-		}
-		if (query_timeout == -1) {
-			query_timeout = timeout;
+		int timeout;
+		int connect_timeout;
+		int query_timeout;
+		if (!dblib_read_timeout(driver_options, PDO_ATTR_TIMEOUT, 30, &timeout)
+				|| !dblib_read_timeout(driver_options, PDO_DBLIB_ATTR_CONNECTION_TIMEOUT, timeout, &connect_timeout)
+				|| !dblib_read_timeout(driver_options, PDO_DBLIB_ATTR_QUERY_TIMEOUT, timeout, &query_timeout)) {
+			goto cleanup;
 		}
 
 		dbsetlogintime(connect_timeout); /* Connection/Login Timeout */
@@ -639,7 +668,7 @@ cleanup:
 	dbh->methods = &dblib_methods;
 	dbh->driver_data = H;
 
-	if (!ret) {
+	if (!ret && !EG(exception)) {
 		zend_throw_exception_ex(php_pdo_get_exception(), DBLIB_G(err).dberr,
 			"SQLSTATE[%s] %s (severity %d)",
 			DBLIB_G(err).sqlstate,
