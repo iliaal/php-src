@@ -1792,6 +1792,25 @@ void gdImageFilledArc (gdImagePtr im, int cx, int cy, int w, int h, int s, int e
  * as well as the midpoint algorithm.
  */
 
+static void gdImageEllipseFlat(gdImagePtr im, int mx, int my, int64_t a, int c)
+{
+	long long x1 = (long long)mx - a;
+	long long x2 = (long long)mx + a;
+	int i;
+	if (my < im->cy1 || my > im->cy2) {
+		return;
+	}
+	if (x1 < im->cx1) {
+		x1 = im->cx1;
+	}
+	if (x2 > im->cx2) {
+		x2 = im->cx2;
+	}
+	for (i = (int)x1; i <= x2; i++) {
+		gdImageSetPixel(im, i, my, c);
+	}
+}
+
 void gdImageEllipse(gdImagePtr im, int mx, int my, int w, int h, int c)
 {
 	int x=0,mx1=0,mx2=0,my1=0,my2=0;
@@ -1800,6 +1819,10 @@ void gdImageEllipse(gdImagePtr im, int mx, int my, int w, int h, int c)
 	a=w>>1;
 	b=h>>1;
 	if (overflowMul3(a, b, b) || overflowMul3(b, a, a)) {
+		return;
+	}
+	if (b == 0 && c >= 0 && (!im->trueColor || !im->alphaBlendingFlag || gdTrueColorGetAlpha(c) == 0)) {
+		gdImageEllipseFlat(im, mx, my, a, c);
 		return;
 	}
 	gdImageSetPixel(im,mx+a, my, c);
@@ -1844,6 +1867,10 @@ void gdImageFilledEllipse (gdImagePtr im, int mx, int my, int w, int h, int c)
 	a=w>>1;
 	b=h>>1;
 	if (overflowMul3(a, b, b) || overflowMul3(b, a, a)) {
+		return;
+	}
+	if (b == 0 && c >= 0 && (!im->trueColor || !im->alphaBlendingFlag || gdTrueColorGetAlpha(c) == 0)) {
+		gdImageEllipseFlat(im, mx, my, a, c);
 		return;
 	}
 	for (x = mx-a; x <= mx+a; x++) {
