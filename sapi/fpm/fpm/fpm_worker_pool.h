@@ -42,6 +42,7 @@ struct fpm_worker_pool_s {
 #endif
 	struct fpm_scoreboard_s *scoreboard;
 	int log_fd;
+	int respawn_children;
 	char **limit_extensions;
 
 	/* for ondemand PM */
