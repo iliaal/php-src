@@ -30,43 +30,43 @@ foreach ($cases as $data) {
 --EXPECTF--
 N;
 
-Warning: session_decode(): Failed to decode session object. Session has been destroyed in %s on line %d
+Warning: session_decode(): Failed to decode session object in %s on line %d
 bool(false)
 array(0) {
 }
 b:0;
 
-Warning: session_decode(): Failed to decode session object. Session has been destroyed in %s on line %d
+Warning: session_decode(): Failed to decode session object in %s on line %d
 bool(false)
 array(0) {
 }
 b:1;
 
-Warning: session_decode(): Failed to decode session object. Session has been destroyed in %s on line %d
+Warning: session_decode(): Failed to decode session object in %s on line %d
 bool(false)
 array(0) {
 }
 i:1;
 
-Warning: session_decode(): Failed to decode session object. Session has been destroyed in %s on line %d
+Warning: session_decode(): Failed to decode session object in %s on line %d
 bool(false)
 array(0) {
 }
 d:1.5;
 
-Warning: session_decode(): Failed to decode session object. Session has been destroyed in %s on line %d
+Warning: session_decode(): Failed to decode session object in %s on line %d
 bool(false)
 array(0) {
 }
 s:3:"abc";
 
-Warning: session_decode(): Failed to decode session object. Session has been destroyed in %s on line %d
+Warning: session_decode(): Failed to decode session object in %s on line %d
 bool(false)
 array(0) {
 }
 O:8:"stdClass":1:{s:1:"a";i:1;}
 
-Warning: session_decode(): Failed to decode session object. Session has been destroyed in %s on line %d
+Warning: session_decode(): Failed to decode session object in %s on line %d
 bool(false)
 array(0) {
 }

@@ -107,6 +107,10 @@ PHP 8.7 UPGRADE NOTES
     restore the previous behavior.
 
 - Session:
+  . A failed session_decode() now aborts the session and keeps the stored
+    record, instead of destroying a record the string may have had nothing
+    to do with. A corrupt stored record is still destroyed when the session
+    starts, as before.
   . Setting session.cookie_path to a value containing one of ";\r\n", or
     session.cookie_domain to a value containing one of ",; \t\r\n\013\014",
     now emits a warning and leaves the setting unchanged. Previously such a
