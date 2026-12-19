@@ -54,6 +54,10 @@ PHP                                                                        NEWS
   . Fixed bug GH-26205 (Out-of-bounds read in FPM access.format when a
     %{...} placeholder is unterminated). (Woody)
 
+- GD:
+  . Fixed palette alpha values above 127 in GD and GD2 files breaking
+    later colour conversion. (Ilia Alshanetsky)
+
 - Intl:
   . Fixed stale global intl error code and message in grapheme and Locale
     functions (GH-26146). (ChrisAbner)
