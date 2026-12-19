@@ -87,9 +87,70 @@ static void dblib_handle_closer(pdo_dbh_t *dbh)
 			dbfreelogin(H->login);
 			H->login = NULL;
 		}
+		if (H->database) {
+			pefree(H->database, dbh->is_persistent);
+		}
 		pefree(H, dbh->is_persistent);
 		dbh->driver_data = NULL;
 	}
+}
+
+static bool dblib_drain_results(DBPROCESS *link)
+{
+	RETCODE ret;
+	while ((ret = dbresults(link)) != NO_MORE_RESULTS) {
+		if (ret == FAIL) {
+			return false;
+		}
+		while ((ret = dbnextrow(link)) != NO_MORE_ROWS) {
+			if (ret == FAIL) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+static bool dblib_reset_connection(pdo_dblib_db_handle *H)
+{
+	dbsetuserdata(H->link, (BYTE *) &H->err);
+	if (dbdead(H->link) || dbcancel(H->link) == FAIL) {
+		return false;
+	}
+	if (dbrpcinit(H->link, "sp_reset_connection", 0) == FAIL
+			|| dbrpcexec(H->link) == FAIL) {
+		return false;
+	}
+	if (!dblib_drain_results(H->link)) {
+		return false;
+	}
+	if (dbdead(H->link) || (H->database && dbuse(H->link, H->database) == FAIL)) {
+		return false;
+	}
+#ifdef PHP_DBLIB_IS_MSSQL
+	if (DBSETOPT(H->link, DBTEXTLIMIT, "2147483647") == FAIL) {
+		return false;
+	}
+#endif
+	if (DBSETOPT(H->link, DBTEXTSIZE, "2147483647") == FAIL
+			|| DBSETOPT(H->link, DBQUOTEDIDENT, "1") == FAIL) {
+		return false;
+	}
+	if (dbcmd(H->link, "SELECT 1") == FAIL || dbsqlexec(H->link) == FAIL
+			|| !dblib_drain_results(H->link)) {
+		return false;
+	}
+	H->assume_national_character_set_strings = 0;
+	H->stringify_uniqueidentifier = 0;
+	H->skip_empty_rowsets = 0;
+	H->datetime_convert = 0;
+	return true;
+}
+
+static zend_result dblib_handle_check_liveness(pdo_dbh_t *dbh)
+{
+	pdo_dblib_db_handle *H = (pdo_dblib_db_handle *) dbh->driver_data;
+	return H && H->link && !dbdead(H->link) ? SUCCESS : FAILURE;
 }
 
 static void dblib_handle_request_shutdown(pdo_dbh_t *dbh)
@@ -97,6 +158,11 @@ static void dblib_handle_request_shutdown(pdo_dbh_t *dbh)
 	pdo_dblib_db_handle *H = (pdo_dblib_db_handle *)dbh->driver_data;
 
 	if (H && dbh->refcount <= 2) {
+		if (H->link && !dblib_reset_connection(H)) {
+			dbsetuserdata(H->link, (BYTE *) &H->err);
+			dbclose(H->link);
+			H->link = NULL;
+		}
 		pdo_dblib_err_dtor(&H->err);
 	}
 }
@@ -457,7 +523,7 @@ static const struct pdo_dbh_methods dblib_methods = {
 	dblib_handle_last_id, /* last insert id */
 	dblib_fetch_error, /* fetch error */
 	dblib_get_attribute, /* get attr */
-	NULL, /* check liveness */
+	dblib_handle_check_liveness,
 	NULL, /* get driver methods */
 	dblib_handle_request_shutdown,
 	NULL, /* in transaction, use PDO's internal tracking mechanism */
@@ -610,7 +676,8 @@ static int pdo_dblib_handle_factory(pdo_dbh_t *dbh, zval *driver_options)
  */
 #ifndef DBSETLDBNAME
 	if (vars[3].optval) {
-		if(FAIL == dbuse(H->link, vars[3].optval)) goto cleanup;
+		H->database = pestrdup(vars[3].optval, dbh->is_persistent);
+		if(FAIL == dbuse(H->link, H->database)) goto cleanup;
 	}
 #endif
 

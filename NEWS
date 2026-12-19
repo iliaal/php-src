@@ -133,6 +133,12 @@ PHP                                                                        NEWS
     aggregates, or collations of a persistent connection shared by several
     PDO objects. (Ilia Alshanetsky)
 
+- PDO_DBLIB:
+  . Fixed persistent dblib connections keeping transactions, temporary
+    tables, SET options and unread results for the next request. SQL Server
+    sessions are reset with sp_reset_connection, and a connection the
+    backend cannot reset is closed instead of reused. (Ilia Alshanetsky)
+
 - PDO_ODBC:
   . Fixed bug GH-26180 (SQLGetCursorName() length is not clamped before
     ZVAL_STRINGL() (out-of-bounds stack read)) (Calvin Buckley)
