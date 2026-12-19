@@ -51,6 +51,7 @@ PHP_DOM_EXPORT void php_dom_xpath_callbacks_ctor(php_dom_xpath_callbacks *regist
 	registry->read_only_documents = NULL;
 	registry->read_only_trees = NULL;
 	registry->read_only_depth = 0;
+	registry->mutation_depth = 0;
 }
 
 PHP_DOM_EXPORT void php_dom_xpath_callbacks_clean_node_list(php_dom_xpath_callbacks *registry)
@@ -266,6 +267,22 @@ PHP_DOM_EXPORT void php_dom_xpath_callbacks_delayed_lib_registration(const php_d
 	}
 }
 
+static void php_dom_xpath_callback_register(php_dom_xpath_callback_ns *ns, zend_string *name, zend_fcall_info_cache *fcc)
+{
+	zend_fcall_info_cache *old_fcc = zend_hash_find_ptr(&ns->functions, name);
+	if (old_fcc != NULL) {
+		dtor_func_t destructor = ns->functions.pDestructor;
+		ns->functions.pDestructor = NULL;
+		zend_hash_del(&ns->functions, name);
+		ns->functions.pDestructor = destructor;
+	}
+	zend_hash_add_new_ptr(&ns->functions, name, fcc);
+	if (old_fcc != NULL) {
+		zend_fcc_dtor(old_fcc);
+		efree(old_fcc);
+	}
+}
+
 static zend_result php_dom_xpath_callback_ns_update_method_handler(
 	php_dom_xpath_callback_ns* ns,
 	xmlXPathContextPtr ctxt,
@@ -276,7 +293,7 @@ static zend_result php_dom_xpath_callback_ns_update_method_handler(
 	php_dom_xpath_callbacks_register_func_ctx register_func
 )
 {
-	zval *entry, registered_value;
+	zval *entry;
 
 	if (callable_ht) {
 		zend_string *key;
@@ -291,13 +308,12 @@ static zend_result php_dom_xpath_callback_ns_update_method_handler(
 			}
 
 			zend_fcc_addref(fcc);
-			ZVAL_PTR(&registered_value, fcc);
 
 			if (!key) {
 				zend_string *tmp_str;
 				zend_string *str = zval_try_get_tmp_string(entry, &tmp_str);
 				if (str && php_dom_xpath_is_callback_name_valid_and_throw(str, name_validation, true)) {
-					zend_hash_update(&ns->functions, str, &registered_value);
+					php_dom_xpath_callback_register(ns, str, fcc);
 					if (register_func) {
 						register_func(ctxt, namespace, str);
 					}
@@ -314,7 +330,7 @@ static zend_result php_dom_xpath_callback_ns_update_method_handler(
 					efree(fcc);
 					return FAILURE;
 				}
-				zend_hash_update(&ns->functions, key, &registered_value);
+				php_dom_xpath_callback_register(ns, key, fcc);
 				if (register_func) {
 					register_func(ctxt, namespace, key);
 				}
@@ -337,8 +353,7 @@ static zend_result php_dom_xpath_callback_ns_update_method_handler(
 			return FAILURE;
 		}
 		zend_fcc_addref(fcc);
-		ZVAL_PTR(&registered_value, fcc);
-		zend_hash_update(&ns->functions, name, &registered_value);
+		php_dom_xpath_callback_register(ns, name, fcc);
 		if (register_func) {
 			register_func(ctxt, namespace, name);
 		}
@@ -376,7 +391,19 @@ static php_dom_xpath_callback_ns *php_dom_xpath_callbacks_ensure_ns(php_dom_xpat
 PHP_DOM_EXPORT zend_result php_dom_xpath_callbacks_update_method_handler(php_dom_xpath_callbacks* registry, xmlXPathContextPtr ctxt, zend_string *ns, zend_string *name, const HashTable *callable_ht, php_dom_xpath_callback_name_validation name_validation, php_dom_xpath_callbacks_register_func_ctx register_func)
 {
 	php_dom_xpath_callback_ns *namespace = php_dom_xpath_callbacks_ensure_ns(registry, ns);
-	return php_dom_xpath_callback_ns_update_method_handler(namespace, ctxt, ns, name, callable_ht, name_validation, register_func);
+	registry->mutation_depth++;
+	zend_result result = FAILURE;
+	bool bailout = false;
+	zend_try {
+		result = php_dom_xpath_callback_ns_update_method_handler(namespace, ctxt, ns, name, callable_ht, name_validation, register_func);
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
+	registry->mutation_depth--;
+	if (bailout) {
+		zend_bailout();
+	}
+	return result;
 }
 
 PHP_DOM_EXPORT zend_result php_dom_xpath_callbacks_update_single_method_handler(php_dom_xpath_callbacks* registry, xmlXPathContextPtr ctxt, zend_string *ns, zend_string *name, const zend_fcall_info_cache *fcc, php_dom_xpath_callback_name_validation name_validation, php_dom_xpath_callbacks_register_func_ctx register_func)
@@ -389,10 +416,17 @@ PHP_DOM_EXPORT zend_result php_dom_xpath_callbacks_update_single_method_handler(
 	zend_fcall_info_cache* allocated_fcc = emalloc(sizeof(*allocated_fcc));
 	zend_fcc_dup(allocated_fcc, fcc);
 
-	zval registered_value;
-	ZVAL_PTR(&registered_value, allocated_fcc);
-
-	zend_hash_update(&namespace->functions, name, &registered_value);
+	registry->mutation_depth++;
+	bool bailout = false;
+	zend_try {
+		php_dom_xpath_callback_register(namespace, name, allocated_fcc);
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
+	registry->mutation_depth--;
+	if (bailout) {
+		zend_bailout();
+	}
 	if (register_func) {
 		register_func(ctxt, ns, name);
 	}
