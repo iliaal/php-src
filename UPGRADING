@@ -107,6 +107,9 @@ PHP 8.7 UPGRADE NOTES
     restore the previous behavior.
 
 - Session:
+  . Encoding a session with php_binary now warns for every key longer than
+    127 bytes, because the format cannot store it. The key is still skipped
+    and the rest of the session is still written.
   . Setting session.cookie_path to a value containing one of ";\r\n", or
     session.cookie_domain to a value containing one of ",; \t\r\n\013\014",
     now emits a warning and leaves the setting unchanged. Previously such a

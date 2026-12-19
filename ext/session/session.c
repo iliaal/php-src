@@ -1140,7 +1140,10 @@ PS_SERIALIZER_ENCODE_FUNC(php_binary)
 	php_session_serialize_init(&var_hash);
 
 	PS_ENCODE_LOOP(
-			if (ZSTR_LEN(key) > PS_BIN_MAX) continue;
+			if (ZSTR_LEN(key) > PS_BIN_MAX) {
+				php_error_docref(NULL, E_WARNING, "Skipping session key of %zu bytes, php_binary keys are limited to %d bytes", ZSTR_LEN(key), PS_BIN_MAX);
+				continue;
+			}
 			smart_str_appendc(&buf, (unsigned char)ZSTR_LEN(key));
 			smart_str_append(&buf, key);
 			php_var_serialize(&buf, struc, &var_hash);
