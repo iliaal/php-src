@@ -636,13 +636,35 @@ PHP_METHOD(SplFixedArray, __serialize)
 		Z_TRY_ADDREF_P(current);
 	}
 
+	bool nest_properties = false;
+	zend_ulong index;
+	ZEND_HASH_FOREACH_STR_KEY_VAL_IND(ht, key, current) {
+		if (key != NULL && (ZEND_HANDLE_NUMERIC(key, index) || zend_string_equals_literal(key, "\0properties"))) {
+			nest_properties = true;
+			break;
+		}
+	} ZEND_HASH_FOREACH_END();
+
+	HashTable *members = Z_ARRVAL_P(return_value);
+	if (nest_properties) {
+		zval members_zv;
+		array_init_size(&members_zv, num_properties);
+		zend_hash_str_add_new(members, "\0properties", sizeof("\0properties") - 1, &members_zv);
+		members = Z_ARRVAL(members_zv);
+	}
+
 	/* members */
 	ZEND_HASH_FOREACH_STR_KEY_VAL_IND(ht, key, current) {
 		/* If the properties table was already rebuild, it will also contain the
 		 * array elements. The array elements are already added in the above loop.
 		 * We can detect array elements by the fact that their key == NULL. */
 		if (key != NULL) {
-			zend_hash_add_new(Z_ARRVAL_P(return_value), key, current);
+			if (nest_properties && ZEND_HANDLE_NUMERIC(key, index)
+					&& (zend_long) index >= INT32_MIN && (zend_long) index <= INT32_MAX) {
+				zend_hash_index_add_new(members, index, current);
+			} else {
+				zend_hash_add_new(members, key, current);
+			}
 			Z_TRY_ADDREF_P(current);
 		}
 	} ZEND_HASH_FOREACH_END();
@@ -668,18 +690,36 @@ PHP_METHOD(SplFixedArray, __unserialize)
 		if (!size) {
 			return;
 		}
+		zval *nested = zend_hash_str_find(data, "\0properties", sizeof("\0properties") - 1);
+		if (nested) {
+			ZVAL_DEREF(nested);
+		}
+		if (nested && Z_TYPE_P(nested) != IS_ARRAY) {
+			nested = NULL;
+		}
 		array_init(&members_zv);
 
 		intern->array.size = 0;
-		ZEND_HASH_FOREACH_STR_KEY_VAL(data, key, elem) {
+		zend_ulong index;
+		ZEND_HASH_FOREACH_KEY_VAL(data, index, key, elem) {
 			if (key == NULL) {
 				ZVAL_COPY_DEREF(&intern->array.elements[intern->array.size], elem);
 				intern->array.size++;
-			} else {
+			} else if (!zend_string_equals_literal(key, "\0properties")) {
 				Z_TRY_ADDREF_P(elem);
 				zend_hash_add(Z_ARRVAL(members_zv), key, elem);
 			}
 		} ZEND_HASH_FOREACH_END();
+		if (nested) {
+			ZEND_HASH_FOREACH_KEY_VAL(Z_ARRVAL_P(nested), index, key, elem) {
+				Z_TRY_ADDREF_P(elem);
+				if (key) {
+					zend_hash_update(Z_ARRVAL(members_zv), key, elem);
+				} else {
+					zend_hash_index_update(Z_ARRVAL(members_zv), index, elem);
+				}
+			} ZEND_HASH_FOREACH_END();
+		}
 
 		if (intern->array.size != size) {
 			if (intern->array.size) {
