@@ -466,7 +466,8 @@ PS_CLOSE_FUNC(files)
  */
 PS_READ_FUNC(files)
 {
-	zend_long n = 0;
+	size_t n = 0;
+	int read_errno = 0;
 	zend_stat_t sbuf = {0};
 	PS_FILES_DATA;
 
@@ -481,46 +482,82 @@ PS_READ_FUNC(files)
 
 	data->st_size = sbuf.st_size;
 
-	if (sbuf.st_size == 0) {
-		*val = ZSTR_EMPTY_ALLOC();
-		return SUCCESS;
-	}
-
 	*val = zend_string_alloc(sbuf.st_size, 0);
 
 #ifdef HAVE_PREAD
-	n = pread(data->fd, ZSTR_VAL(*val), ZSTR_LEN(*val), 0);
+	while (n < ZSTR_LEN(*val)) {
+		ssize_t read_in = pread(data->fd, ZSTR_VAL(*val) + n, ZSTR_LEN(*val) - n, (off_t) n);
+
+		if (read_in == -1) {
+			if (errno == EINTR) {
+				continue;
+			}
+			read_errno = errno;
+			break;
+		}
+		if (read_in == 0) {
+			break;
+		}
+		n += (size_t) read_in;
+	}
 #else
 	lseek(data->fd, 0, SEEK_SET);
 #ifdef PHP_WIN32
-	{
-		unsigned int to_read = SESS_FILE_BUF_SIZE(ZSTR_LEN(*val));
-		char *buf = ZSTR_VAL(*val);
-		int read_in;
+	while (n < ZSTR_LEN(*val)) {
+		int read_in = _read(data->fd, ZSTR_VAL(*val) + n, SESS_FILE_BUF_SIZE(ZSTR_LEN(*val) - n));
 
-		do {
-			read_in = _read(data->fd, buf, to_read);
-
-			n += read_in;
-			buf = read_in > -1 ? buf + read_in : 0;
-			to_read = read_in > -1 ? SESS_FILE_BUF_SIZE(ZSTR_LEN(*val) - n) : 0;
-
-		} while(read_in > 0);
-
+		if (read_in == -1) {
+			if (errno == EINTR) {
+				continue;
+			}
+			read_errno = errno;
+			break;
+		}
+		if (read_in == 0) {
+			break;
+		}
+		n += (size_t) read_in;
 	}
 #else
-	n = read(data->fd, ZSTR_VAL(*val), ZSTR_LEN(*val));
+	while (n < ZSTR_LEN(*val)) {
+		ssize_t read_in = read(data->fd, ZSTR_VAL(*val) + n, ZSTR_LEN(*val) - n);
+
+		if (read_in == -1) {
+			if (errno == EINTR) {
+				continue;
+			}
+			read_errno = errno;
+			break;
+		}
+		if (read_in == 0) {
+			break;
+		}
+		n += (size_t) read_in;
+	}
 #endif
 #endif
 
-	if (n != (zend_long)sbuf.st_size) {
-		if (n == -1) {
-			php_error_docref(NULL, E_WARNING, "Read failed: %s (%d)", strerror(errno), errno);
+	if (n != ZSTR_LEN(*val)) {
+		if (read_errno != 0) {
+			php_error_docref(NULL, E_WARNING, "Read failed: %s (%d)", strerror(read_errno), read_errno);
 		} else {
 			php_error_docref(NULL, E_WARNING, "Read returned less bytes than requested");
 		}
 		zend_string_release_ex(*val, 0);
 		*val =  ZSTR_EMPTY_ALLOC();
+		return FAILURE;
+	}
+
+	if (zend_fstat(data->fd, &sbuf)) {
+		zend_string_release_ex(*val, 0);
+		*val = ZSTR_EMPTY_ALLOC();
+		return FAILURE;
+	}
+
+	if ((size_t) sbuf.st_size != ZSTR_LEN(*val)) {
+		php_error_docref(NULL, E_WARNING, "Session data file changed size while reading");
+		zend_string_release_ex(*val, 0);
+		*val = ZSTR_EMPTY_ALLOC();
 		return FAILURE;
 	}
 
