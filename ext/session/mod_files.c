@@ -272,26 +272,15 @@ static zend_result ps_files_write(ps_files *data, zend_string *key, zend_string 
 /* Recursively remove expired session files. When dirdepth > 0 the
  * cleanup descends into subdirectories up to that many levels before
  * inspecting individual session files. */
-static int ps_files_cleanup_dir(const zend_string *dirname, zend_long maxlifetime, size_t remaining_depth)
+static int ps_files_cleanup_dir(const zend_string *dirname, zend_long maxlifetime, size_t remaining_depth);
+
+static int ps_files_cleanup_entries(DIR *dir, const zend_string *dirname, zend_long maxlifetime, size_t remaining_depth)
 {
-	DIR *dir;
 	struct dirent *entry;
 	zend_stat_t sbuf = {0};
 	char buf[MAXPATHLEN];
 	time_t now;
 	int nrdels = 0;
-
-	dir = opendir(ZSTR_VAL(dirname));
-	if (!dir) {
-		php_error_docref(NULL, E_NOTICE, "ps_files_cleanup_dir: opendir(%pS) failed: %s (%d)", dirname, strerror(errno), errno);
-		return -1;
-	}
-
-	if (ZSTR_LEN(dirname) >= MAXPATHLEN) {
-		php_error_docref(NULL, E_NOTICE, "ps_files_cleanup_dir: dirname(%pS) is too long", dirname);
-		closedir(dir);
-		return -1;
-	}
 
 	/* Prepare buffer (dirname never changes) */
 	memcpy(buf, ZSTR_VAL(dirname), ZSTR_LEN(dirname));
@@ -342,7 +331,36 @@ static int ps_files_cleanup_dir(const zend_string *dirname, zend_long maxlifetim
 		}
 	}
 
+	return nrdels;
+}
+
+static int ps_files_cleanup_dir(const zend_string *dirname, zend_long maxlifetime, size_t remaining_depth)
+{
+	DIR *dir;
+	bool bailout = false;
+	int nrdels = 0;
+
+	if (ZSTR_LEN(dirname) >= MAXPATHLEN) {
+		php_error_docref(NULL, E_NOTICE, "ps_files_cleanup_dir: dirname(%pS) is too long", dirname);
+		return -1;
+	}
+
+	dir = opendir(ZSTR_VAL(dirname));
+	if (!dir) {
+		php_error_docref(NULL, E_NOTICE, "ps_files_cleanup_dir: opendir(%pS) failed: %s (%d)", dirname, strerror(errno), errno);
+		return -1;
+	}
+
+	zend_try {
+		nrdels = ps_files_cleanup_entries(dir, dirname, maxlifetime, remaining_depth);
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
+
 	closedir(dir);
+	if (bailout) {
+		zend_bailout();
+	}
 	return nrdels;
 }
 
