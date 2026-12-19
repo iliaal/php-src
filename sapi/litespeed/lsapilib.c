@@ -3716,18 +3716,25 @@ int LSAPI_Prefork_Accept_r( LSAPI_Request * pReq )
             }
         }
 
+        if ( s_worker_status )
+        {
+            s_worker_status->m_iKillSent = 0;
+            s_worker_status->m_tmReqBegin =
+            s_worker_status->m_tmLastCheckPoint = time(NULL);
+            s_worker_status->m_inProcess = 1;
+        }
         if ( !readReq( pReq ) )
         {
             if ( s_worker_status )
             {
-                s_worker_status->m_iKillSent = 0;
-                s_worker_status->m_inProcess = 1;
                 ++s_worker_status->m_iReqCounter;
-                s_worker_status->m_tmReqBegin =
-                s_worker_status->m_tmLastCheckPoint = time(NULL);
             }
             ++s_req_processed;
             return 0;
+        }
+        if ( s_worker_status )
+        {
+            s_worker_status->m_inProcess = 0;
         }
         lsapi_close_connection(pReq);
         LSAPI_Reset_r( pReq );
