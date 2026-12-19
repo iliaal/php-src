@@ -146,6 +146,19 @@ static void ps_files_close(ps_files *data)
 	}
 }
 
+#ifndef PHP_WIN32
+static bool ps_files_path_matches_fd(const char *path, int fd)
+{
+	zend_stat_t path_sbuf = {0};
+	zend_stat_t fd_sbuf = {0};
+
+	return (path[0] == '/' ? php_sys_lstat(path, &path_sbuf) : VCWD_LSTAT(path, &path_sbuf)) == 0
+		&& zend_fstat(fd, &fd_sbuf) == 0
+		&& path_sbuf.st_dev == fd_sbuf.st_dev
+		&& path_sbuf.st_ino == fd_sbuf.st_ino;
+}
+#endif
+
 static void ps_files_open(ps_files *data, /* const */ zend_string *key)
 {
 	char buf[MAXPATHLEN];
@@ -153,8 +166,15 @@ static void ps_files_open(ps_files *data, /* const */ zend_string *key)
 	struct stat sbuf = {0};
 #endif
 	int ret;
+	bool cached = data->fd >= 0 && data->last_key && zend_string_equals(key, data->last_key);
 
-	if (data->fd < 0 || !data->last_key || !zend_string_equals(key, data->last_key)) {
+#ifndef PHP_WIN32
+	if (cached && (!ps_files_path_create(buf, sizeof(buf), data, key)
+			|| !ps_files_path_matches_fd(buf, data->fd))) {
+		cached = false;
+	}
+#endif
+	if (!cached) {
 		if (data->last_key) {
 			zend_string_release_ex(data->last_key, /* persistent */ false);
 			data->last_key = NULL;
@@ -173,6 +193,11 @@ static void ps_files_open(ps_files *data, /* const */ zend_string *key)
 		}
 
 		data->last_key = zend_string_copy(key);
+#ifndef PHP_WIN32
+		int attempts = 0;
+retry:
+		attempts++;
+#endif
 
 		/* O_NOFOLLOW to prevent us from following evil symlinks */
 		int flags = O_CREAT | O_RDWR | O_BINARY | O_NOFOLLOW;
@@ -201,6 +226,17 @@ static void ps_files_open(ps_files *data, /* const */ zend_string *key)
 			do {
 				ret = flock(data->fd, LOCK_EX);
 			} while (ret == -1 && errno == EINTR);
+
+#ifndef PHP_WIN32
+			if (!ps_files_path_matches_fd(buf, data->fd)) {
+				ps_files_close(data);
+				if (attempts < 3) {
+					goto retry;
+				}
+				php_error_docref(NULL, E_WARNING, "Session data file '%s' was replaced repeatedly while it was being opened", buf);
+				return;
+			}
+#endif
 
 #if defined(F_SETFD) && !defined(O_CLOEXEC)
 # ifndef FD_CLOEXEC
@@ -429,7 +465,18 @@ PS_OPEN_FUNC(files)
 	data->fd = -1;
 	data->dirdepth = dirdepth;
 	data->filemode = filemode;
-	data->basedir = zend_string_init(used_save_path, strlen(used_save_path), /* persistent */ false);
+	const char *basedir = used_save_path;
+	char *expanded = NULL;
+	if (!IS_ABSOLUTE_PATH(used_save_path, strlen(used_save_path))) {
+		expanded = expand_filepath_with_mode(used_save_path, NULL, NULL, 0, CWD_FILEPATH);
+		if (expanded) {
+			basedir = expanded;
+		}
+	}
+	data->basedir = zend_string_init(basedir, strlen(basedir), false);
+	if (expanded) {
+		efree(expanded);
+	}
 
 	if (PS_GET_MOD_DATA()) {
 		ps_close_files(mod_data);
@@ -579,6 +626,13 @@ PS_UPDATE_TIMESTAMP_FUNC(files)
 	if (!ps_files_path_create(buf, sizeof(buf), data, key)) {
 		return FAILURE;
 	}
+
+#ifndef PHP_WIN32
+	if (data->fd >= 0 && data->last_key && zend_string_equals(key, data->last_key)
+			&& !ps_files_path_matches_fd(buf, data->fd)) {
+		return ps_files_write(data, key, val);
+	}
+#endif
 
 	/* Update mtime */
 	ret = VCWD_UTIME(buf, NULL);
