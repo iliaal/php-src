@@ -130,7 +130,7 @@ static ZEND_INI_MH(OnUpdateGCEnabled) /* {{{ */
 {
 	bool val;
 
-	val = zend_ini_parse_bool(new_value);
+	val = zend_ini_parse_bool_warn(new_value, entry->name, stage);
 	gc_enable(val);
 
 	return SUCCESS;

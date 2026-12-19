@@ -28,3 +28,7 @@ Deprecated: PHP Startup: Use of mbstring.http_output is deprecated in Unknown on
 Deprecated: PHP Startup: Use of mbstring.internal_encoding is deprecated in Unknown on line 0
 
 Warning: PHP Startup: Unknown encoding "UNKNOWN_ENCODING" in ini setting in Unknown on line 0
+
+Warning: Invalid "mbstring.encoding_translation" setting. Invalid boolean "BOOL_TRANSLATION": interpreting as "0" for backwards compatibility in Unknown on line 0
+
+Warning: Invalid "mbstring.strict_detection" setting. Invalid boolean "BOOL_STRICT_DETECTION": interpreting as "0" for backwards compatibility in Unknown on line 0

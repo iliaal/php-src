@@ -58,7 +58,7 @@ ZEND_INI_MH(phar_ini_modify_handler) /* {{{ */
 		old = PHAR_G(require_hash_orig);
 	}
 
-	ini = zend_ini_parse_bool(new_value);
+	ini = zend_ini_parse_bool_warn(new_value, entry->name, stage);
 
 	/* do not allow unsetting in runtime */
 	if (stage == ZEND_INI_STAGE_STARTUP) {

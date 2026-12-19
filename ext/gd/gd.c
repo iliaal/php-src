@@ -307,9 +307,15 @@ zend_module_entry gd_module_entry = {
 ZEND_GET_MODULE(gd)
 #endif
 
+static PHP_INI_MH(OnUpdateJpegIgnoreWarning)
+{
+	zend_ini_parse_bool_warn(new_value, entry->name, stage);
+	return SUCCESS;
+}
+
 /* {{{ PHP_INI_BEGIN */
 PHP_INI_BEGIN()
-	PHP_INI_ENTRY_EX("gd.jpeg_ignore_warning", "1", PHP_INI_ALL, NULL, zend_ini_boolean_displayer_cb)
+	PHP_INI_ENTRY_EX("gd.jpeg_ignore_warning", "1", PHP_INI_ALL, OnUpdateJpegIgnoreWarning, zend_ini_boolean_displayer_cb)
 PHP_INI_END()
 /* }}} */
 

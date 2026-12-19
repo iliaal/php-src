@@ -20,6 +20,9 @@ PHP 8.7 UPGRADE NOTES
 ========================================
 
 - Core:
+  . A boolean INI setting now warns when its value is not a recognized
+    boolean or a plain integer, matching the existing quantity warnings.
+    The value keeps its previous interpretation for backwards compatibility, except that an integer too large for a C int no longer wraps to zero.
   . Block declaration support for the encoding declare has been removed as it
     did not function properly.
   . Float to string conversion no longer leaves a trailing zero when rounding

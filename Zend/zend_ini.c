@@ -566,8 +566,58 @@ ZEND_API bool zend_ini_parse_bool(const zend_string *str)
 	) {
 		return true;
 	} else {
-		return atoi(ZSTR_VAL(str)) != 0;
+		return ZEND_STRTOL(ZSTR_VAL(str), NULL, 10) != 0;
 	}
+}
+
+ZEND_API bool zend_ini_value_is_bool(const zend_string *str)
+{
+	if (!str || ZSTR_LEN(str) == 0
+			|| zend_string_equals_literal_ci(str, "true")
+			|| zend_string_equals_literal_ci(str, "yes")
+			|| zend_string_equals_literal_ci(str, "on")
+			|| zend_string_equals_literal_ci(str, "false")
+			|| zend_string_equals_literal_ci(str, "no")
+			|| zend_string_equals_literal_ci(str, "off")
+			|| zend_string_equals_literal_ci(str, "none")) {
+		return true;
+	}
+	const char *p = ZSTR_VAL(str);
+	const char *end = p + ZSTR_LEN(str);
+	while (p < end && zend_is_whitespace(*p)) {
+		p++;
+	}
+	if (p < end && (*p == '+' || *p == '-')) {
+		p++;
+	}
+	const char *digits = p;
+	while (p < end && isdigit((unsigned char) *p)) {
+		p++;
+	}
+	bool has_digits = p != digits;
+	while (p < end && zend_is_whitespace(*p)) {
+		p++;
+	}
+	return p == end && has_digits;
+}
+
+ZEND_API void zend_ini_warn_invalid_bool(const zend_string *str, zend_string *setting, int stage, zend_long interpreted)
+{
+	if (stage == ZEND_INI_STAGE_DEACTIVATE || stage == ZEND_INI_STAGE_SHUTDOWN || zend_ini_value_is_bool(str)) {
+		return;
+	}
+	smart_str invalid = {0};
+	smart_str_append_escaped(&invalid, ZSTR_VAL(str), ZSTR_LEN(str));
+	smart_str_0(&invalid);
+	zend_error(E_WARNING, "Invalid \"%pS\" setting. Invalid boolean \"%pS\": interpreting as \"" ZEND_LONG_FMT "\" for backwards compatibility", setting, invalid.s, interpreted);
+	smart_str_free(&invalid);
+}
+
+ZEND_API bool zend_ini_parse_bool_warn(const zend_string *str, zend_string *setting, int stage)
+{
+	bool value = zend_ini_parse_bool(str);
+	zend_ini_warn_invalid_bool(str, setting, stage, value);
+	return value;
 }
 
 typedef enum {
@@ -955,7 +1005,7 @@ ZEND_INI_DISP(display_link_numbers) /* {{{ */
 ZEND_API ZEND_INI_MH(OnUpdateBool) /* {{{ */
 {
 	bool *p = ZEND_INI_GET_ADDR();
-	*p = zend_ini_parse_bool(new_value);
+	*p = zend_ini_parse_bool_warn(new_value, entry->name, stage);
 	return SUCCESS;
 }
 /* }}} */
