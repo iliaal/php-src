@@ -283,6 +283,7 @@ typedef struct _zend_accel_shared_globals {
 	/* Preloading */
 	zend_persistent_script *preload_script;
 	zend_persistent_script **saved_scripts;
+	bool       preload_complete;
 
 	/* uninitialized HashTable Support */
 	uint32_t uninitialized_bucket[-HT_MIN_MASK];

@@ -5272,6 +5272,9 @@ static zend_result accel_preload(const char *config, bool in_child)
 
 		i = 0;
 		ZCSG(saved_scripts) = zend_shared_alloc((zend_hash_num_elements(preload_scripts) + 1) * sizeof(void*));
+		if (!ZCSG(saved_scripts)) {
+			zend_accel_error_noreturn(ACCEL_LOG_FATAL, "Not enough shared memory for preloading. Consider increasing the value for the opcache.memory_consumption directive in php.ini.");
+		}
 		ZEND_HASH_MAP_FOREACH_PTR(preload_scripts, script) {
 			if (zend_hash_num_elements(&script->script.class_table) > 1) {
 				zend_hash_sort_ex(&script->script.class_table, preload_sort_classes, NULL, 0);
@@ -5297,6 +5300,7 @@ static zend_result accel_preload(const char *config, bool in_child)
 #ifdef HAVE_JIT
 		zend_jit_save_restart_point();
 #endif
+		ZCSG(preload_complete) = true;
 
 		SHM_PROTECT();
 
@@ -5524,6 +5528,10 @@ static zend_result accel_finish_startup(void)
 	zend_shared_alloc_lock();
 
 	if (ZCSG(preload_script)) {
+		if (!ZCSG(preload_complete)) {
+			zend_shared_alloc_unlock();
+			zend_accel_error_noreturn(ACCEL_LOG_FATAL, "Preloading did not complete in another process");
+		}
 		/* Preloading was done in another process */
 		preload_load(zend_map_ptr_static_last);
 		zend_shared_alloc_unlock();
@@ -5584,17 +5592,24 @@ static zend_result accel_finish_startup(void)
 		}
 # endif
 
-		if (ZCSG(preload_script)) {
-			preload_load(zend_map_ptr_static_last);
+		if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+			zend_shared_alloc_unlock();
+			if (WIFSIGNALED(status)) {
+				zend_accel_error_noreturn(ACCEL_LOG_FATAL, "Preloading failed: the preload subprocess was killed by signal %d", WTERMSIG(status));
+			}
+			zend_accel_error_noreturn(ACCEL_LOG_FATAL, "Preloading failed: the preload subprocess exited with status %d", WEXITSTATUS(status));
 		}
+
+		if (!ZCSG(preload_complete) || !ZCSG(preload_script)) {
+			zend_shared_alloc_unlock();
+			zend_accel_error_noreturn(ACCEL_LOG_FATAL, "Preloading did not complete in the preload subprocess");
+		}
+
+		preload_load(zend_map_ptr_static_last);
 
 		zend_shared_alloc_unlock();
 
-		if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
-			return SUCCESS;
-		} else {
-			return FAILURE;
-		}
+		return SUCCESS;
 	}
 #endif /* ZEND_WIN32 */
 }

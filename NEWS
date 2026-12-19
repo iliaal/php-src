@@ -178,6 +178,9 @@ PHP                                                                        NEWS
   . Fixed OSS-Fuzz #545352966 (default value AST of an SHM-persisted partial).
     (ndossche)
   . Fixed JIT ignoring exceptions from typed property set hooks. (David Carlier)
+  . Startup now fails with a fatal error when the preloading subprocess
+    fails or does not complete, instead of loading its partial shared
+    memory state. (Ilia Alshanetsky)
 
 - OpenSSL:
   . Added AES-GCM-SIV support. (Rakdos8)
