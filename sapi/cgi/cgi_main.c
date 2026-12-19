@@ -1474,6 +1474,65 @@ static void fastcgi_cleanup(int signal)
 		_exit(0);
 	}
 }
+
+static bool fastcgi_child_running(pid_t pid)
+{
+	int status;
+	pid_t result;
+
+	do {
+		result = waitpid(pid, &status, WNOHANG);
+	} while (result < 0 && errno == EINTR);
+	return result == 0;
+}
+
+static void fastcgi_reap_children(pid_t *pids, int children)
+{
+	zend_hrtime_t start = zend_hrtime();
+	zend_hrtime_t deadline = start + 5 * ZEND_NANO_IN_SEC;
+	int status;
+
+	for (int i = 0; i < children; i++) {
+		if (pids[i] > 0 && fastcgi_child_running(pids[i])) {
+			kill(pids[i], SIGTERM);
+		} else {
+			pids[i] = 0;
+		}
+	}
+	for (int attempt = 0; ; attempt++) {
+		int remaining = 0;
+
+		for (int i = 0; i < children; i++) {
+			if (pids[i] > 0) {
+				if (fastcgi_child_running(pids[i])) {
+					remaining++;
+				} else {
+					pids[i] = 0;
+				}
+			}
+		}
+		if (remaining == 0) {
+			return;
+		}
+		if (start ? zend_hrtime() >= deadline : attempt >= 50) {
+			break;
+		}
+		usleep(100000);
+	}
+	for (int i = 0; i < children; i++) {
+		if (pids[i] > 0 && !fastcgi_child_running(pids[i])) {
+			pids[i] = 0;
+		} else if (pids[i] > 0) {
+			kill(pids[i], SIGKILL);
+		}
+	}
+	for (int i = 0; i < children; i++) {
+		if (pids[i] > 0) {
+			while (waitpid(pids[i], &status, 0) < 0 && errno == EINTR) {
+			}
+		}
+	}
+}
 #else
 BOOL WINAPI fastcgi_cleanup(DWORD sig)
 {
@@ -2006,6 +2065,7 @@ consult the installation file that came with this distribution, or visit \n\
 		if (children) {
 			int running = 0;
 			pid_t pid;
+			pid_t *child_pids = ecalloc(children, sizeof(pid_t));
 
 			/* Create a process group for us & children */
 			setsid();
@@ -2015,6 +2075,7 @@ consult the installation file that came with this distribution, or visit \n\
 #endif
 
 			/* Set up handler to kill children upon exit */
+			parent_waiting = 1;
 			act.sa_flags = 0;
 			act.sa_handler = fastcgi_cleanup;
 			if (sigaction(SIGTERM, &act, &old_term) ||
@@ -2037,6 +2098,7 @@ consult the installation file that came with this distribution, or visit \n\
 					pid = fork();
 					switch (pid) {
 					case 0:
+						efree(child_pids);
 						/* One of the children.
 						 * Make sure we don't go round the
 						 * fork loop any more
@@ -2051,36 +2113,47 @@ consult the installation file that came with this distribution, or visit \n\
 						break;
 					case -1:
 						perror("php (pre-forking)");
+						fastcgi_reap_children(child_pids, children);
 						exit(1);
 						break;
 					default:
 						/* Fine */
+						for (int i = 0; i < children; i++) {
+							if (child_pids[i] == 0) {
+								child_pids[i] = pid;
+								break;
+							}
+						}
 						running++;
 						break;
 					}
-				} while (parent && (running < children));
+				} while (parent && !exit_signal && (running < children));
 
 				if (parent) {
 #ifdef DEBUG_FASTCGI
 					fprintf(stderr, "Wait for kids, pid %d\n", getpid());
 #endif
-					parent_waiting = 1;
-					while (1) {
-						if (wait(&status) >= 0) {
-							running--;
-							break;
-						} else if (exit_signal) {
-							break;
+					while (!exit_signal) {
+						pid = wait(&status);
+						if (pid > 0) {
+							bool tracked = false;
+
+							for (int i = 0; i < children; i++) {
+								if (child_pids[i] == pid) {
+									child_pids[i] = 0;
+									tracked = true;
+									break;
+								}
+							}
+							if (tracked) {
+								running--;
+								break;
+							}
 						}
 					}
 					if (exit_signal) {
-#if 0
-						while (running > 0) {
-							while (wait(&status) < 0) {
-							}
-							running--;
-						}
-#endif
+						fastcgi_reap_children(child_pids, children);
+						efree(child_pids);
 						goto parent_out;
 					}
 				}
