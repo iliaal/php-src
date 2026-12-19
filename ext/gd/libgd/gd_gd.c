@@ -79,6 +79,9 @@ int _gdGetColors (gdIOCtx * in, gdImagePtr im, int gd2xFlag)
 			if (!gdGetByte(&im->alpha[i], in)) {
 				goto fail1;
 			}
+			if (im->alpha[i] > gdAlphaMax) {
+				im->alpha[i] = gdAlphaMax;
+			}
 		}
 	}
 
