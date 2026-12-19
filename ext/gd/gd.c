@@ -2892,11 +2892,10 @@ static void php_imagepolygon(INTERNAL_FUNCTION_PARAMETERS, int filled)
 
 	im = php_gd_libgdimageptr_from_zval_p(IM);
 
-	npoints = NPOINTS;
 	col = COL;
 
 	nelem = zend_hash_num_elements(Z_ARRVAL_P(POINTS));
-	if (npoints < 3) {
+	if (NPOINTS < 3) {
 		if (COL_IS_NULL) {
 			/* The count comes from the array, argument #3 is the color */
 			zend_argument_value_error(2, "must have at least 3 points");
@@ -2906,10 +2905,11 @@ static void php_imagepolygon(INTERNAL_FUNCTION_PARAMETERS, int filled)
 		RETURN_THROWS();
 	}
 
-	if (nelem < npoints * 2) {
-		zend_value_error("Trying to use %d points in array with only %d points", npoints, nelem/2);
+	if (NPOINTS > nelem / 2) {
+		zend_value_error("Trying to use " ZEND_LONG_FMT " points in array with only %d points", NPOINTS, nelem/2);
 		RETURN_THROWS();
 	}
+	npoints = NPOINTS;
 
 	points = (gdPointPtr) safe_emalloc(npoints, sizeof(gdPoint), 0);
 
