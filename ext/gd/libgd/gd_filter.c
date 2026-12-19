@@ -433,23 +433,31 @@ int gdImageSelectiveBlur( gdImagePtr src)
 	if (srcback==NULL) {
 		return 0;
 	}
-	gdImageCopy(srcback, src,0,0,0,0,src->sx,src->sy);
+	gdImageSaveAlpha(srcback, 1);
+	gdImageAlphaBlending(srcback, 0);
+	for (y = 0; y < src->sy; y++) {
+		for (x = 0; x < src->sx; x++) {
+			gdImageSetPixel(srcback, x, y, gdImageGetTrueColorPixel(src, x, y));
+		}
+	}
+	int blending = src->alphaBlendingFlag;
+	src->alphaBlendingFlag = 0;
 
-	f = GET_PIXEL_FUNCTION(src);
+	f = GET_PIXEL_FUNCTION(srcback);
 
 	for(y = 0; y<src->sy; y++) {
 		for (x=0; x<src->sx; x++) {
 		      flt_r_sum = flt_g_sum = flt_b_sum = 0.0;
-			cpxl = f(src, x, y);
+			cpxl = f(srcback, x, y);
+			new_a = gdImageAlpha(srcback, cpxl);
 
 			for (j=0; j<3; j++) {
 				for (i=0; i<3; i++) {
 					if ((j == 1) && (i == 1)) {
 						flt_r[1][1] = flt_g[1][1] = flt_b[1][1] = 0.5;
 					} else {
-						pxl = f(src, x-(3>>1)+i, y-(3>>1)+j);
-						new_a = gdImageAlpha(srcback, pxl);
-
+						pxl = f(srcback, x-(3>>1)+i, y-(3>>1)+j);
+	
 						new_r = ((float)gdImageRed(srcback, cpxl)) - ((float)gdImageRed (srcback, pxl));
 
 						if (new_r < 0.0f) {
@@ -508,7 +516,7 @@ int gdImageSelectiveBlur( gdImagePtr src)
 
 			for (j=0; j<3; j++) {
 				for (i=0; i<3; i++) {
-					pxl = f(src, x-(3>>1)+i, y-(3>>1)+j);
+					pxl = f(srcback, x-(3>>1)+i, y-(3>>1)+j);
 					new_r += (float)gdImageRed(srcback, pxl) * flt_r[j][i];
 					new_g += (float)gdImageGreen(srcback, pxl) * flt_g[j][i];
 					new_b += (float)gdImageBlue(srcback, pxl) * flt_b[j][i];
@@ -525,6 +533,7 @@ int gdImageSelectiveBlur( gdImagePtr src)
 			gdImageSetPixel (src, x, y, new_pxl);
 		}
 	}
+	src->alphaBlendingFlag = blending;
 	gdImageDestroy(srcback);
 	return 1;
 }
