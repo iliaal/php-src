@@ -985,7 +985,7 @@ SAPI_API SAPI_POST_HANDLER_FUNC(rfc1867_post_handler)
 						EMIT_WARNING_OR_ERROR("Input variables exceeded " ZEND_LONG_FMT ". To increase the limit change max_input_vars in php.ini.", max_input_vars);
 					}
 
-					if (php_rfc1867_callback != NULL) {
+					if (count <= max_input_vars && php_rfc1867_callback != NULL) {
 						multipart_event_formdata event_formdata;
 
 						event_formdata.post_bytes_processed = SG(read_post_bytes);
@@ -1002,7 +1002,7 @@ SAPI_API SAPI_POST_HANDLER_FUNC(rfc1867_post_handler)
 					}
 				}
 
-				if (!strcasecmp(param, "MAX_FILE_SIZE")) {
+				if (count <= max_input_vars && !strcasecmp(param, "MAX_FILE_SIZE")) {
 					max_file_size = strtoll(value, NULL, 10);
 				}
 
