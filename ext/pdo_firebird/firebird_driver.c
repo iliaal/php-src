@@ -914,7 +914,7 @@ static bool firebird_handle_manually_begin(pdo_dbh_t *dbh) /* {{{ */
 	 * If in autocommit mode and in transaction, we will need to close the transaction once.
 	 */
 	if (dbh->auto_commit && H->tr) {
-		if (!php_firebird_commit_transaction(dbh, /* retain */ false)) {
+		if (!php_firebird_commit_transaction(dbh, false)) {
 			return false;
 		}
 	}
@@ -1069,31 +1069,14 @@ static bool pdo_firebird_set_attribute(pdo_dbh_t *dbh, zend_long attr, zval *val
 					return false;
 				}
 
-				/* ignore if the new value equals the old one */
-				if (dbh->auto_commit ^ bval) {
-					if (bval) {
-						/*
-						 * change to auto commit mode.
-						 * If the transaction is not started, start it.
-						 */
-						if (!H->tr) {
-							if (!php_firebird_begin_transaction(dbh, /* auto commit mode */ true)) {
-								return false;
-							}
-						}
-					} else {
-						/*
-						 * change to not auto commit mode.
-						 * close the transaction if exists.
-						 */
-						if (H->tr) {
-							if (!php_firebird_commit_transaction(dbh, /* retain */ false)) {
-								return false;
-							}
-						}
+				if (bval) {
+					if (!H->tr && !php_firebird_begin_transaction(dbh, true)) {
+						return false;
 					}
-					dbh->auto_commit = bval;
+				} else if (H->tr && !php_firebird_commit_transaction(dbh, false)) {
+					return false;
 				}
+				dbh->auto_commit = bval;
 			}
 			return true;
 
@@ -1196,7 +1179,7 @@ static bool pdo_firebird_set_attribute(pdo_dbh_t *dbh, zend_long attr, zval *val
 					H->is_writable_txn = bval;
 					if (dbh->auto_commit) {
 						if (H->tr) {
-							if (!php_firebird_commit_transaction(dbh, /* retain */ false)) {
+							if (!php_firebird_commit_transaction(dbh, false)) {
 								/* In case of error, revert the setting */
 								H->is_writable_txn = !bval;
 								return false;
@@ -1312,7 +1295,9 @@ static zend_result pdo_firebird_check_liveness(pdo_dbh_t *dbh) /* {{{ */
 {
 	pdo_firebird_db_handle *H = (pdo_firebird_db_handle *)dbh->driver_data;
 
-	/* fb_ping return 0 if the connection is alive */
+	if (!H || !H->db || H->reset_failed) {
+		return FAILURE;
+	}
 	return fb_ping(H->isc_status, &H->db) ? FAILURE : SUCCESS;
 }
 /* }}} */
@@ -1343,6 +1328,44 @@ static bool pdo_firebird_in_manually_transaction(pdo_dbh_t *dbh)
 }
 /* }}} */
 
+static void pdo_firebird_persistent_shutdown(pdo_dbh_t *dbh)
+{
+	pdo_firebird_db_handle *H = (pdo_firebird_db_handle *) dbh->driver_data;
+	if (!H || !H->db) {
+		return;
+	}
+	bool reset = !H->tr || php_firebird_rollback_transaction(dbh);
+	H->in_manually_txn = false;
+	H->is_writable_txn = true;
+	H->txn_isolation_level = PDO_FB_REPEATABLE_READ;
+	H->fetch_table_names = 0;
+	dbh->auto_commit = true;
+	char **formats[] = {&H->date_format, &H->time_format, &H->timestamp_format};
+	for (size_t i = 0; i < sizeof(formats) / sizeof(formats[0]); i++) {
+		if (*formats[i]) {
+			pefree(*formats[i], dbh->is_persistent);
+			*formats[i] = NULL;
+		}
+	}
+	H->einfo.sqlcode = 0;
+	H->einfo.errmsg_length = 0;
+	if (H->einfo.errmsg) {
+		pefree(H->einfo.errmsg, dbh->is_persistent);
+		H->einfo.errmsg = NULL;
+	}
+	strncpy(dbh->error_code, PDO_ERR_NONE, sizeof(dbh->error_code));
+	if (reset) {
+		reset = php_firebird_begin_transaction(dbh, true);
+	}
+	if (!reset) {
+		H->reset_failed = 1;
+		if (!isc_detach_database(H->isc_status, &H->db)) {
+			H->db = PDO_FIREBIRD_HANDLE_INITIALIZER;
+			H->tr = PDO_FIREBIRD_HANDLE_INITIALIZER;
+		}
+	}
+}
+
 static const struct pdo_dbh_methods firebird_methods = { /* {{{ */
 	firebird_handle_closer,
 	firebird_handle_preparer,
@@ -1357,7 +1380,7 @@ static const struct pdo_dbh_methods firebird_methods = { /* {{{ */
 	pdo_firebird_get_attribute,
 	pdo_firebird_check_liveness,
 	NULL, /* get driver methods */
-	NULL, /* request shutdown */
+	pdo_firebird_persistent_shutdown,
 	pdo_firebird_in_manually_transaction,
 	NULL, /* get gc */
 	NULL /* scanner */

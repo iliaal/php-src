@@ -90,7 +90,9 @@ typedef struct {
 	/* prepend table names on column names in fetch */
 	unsigned fetch_table_names:1;
 
-	unsigned _reserved:29;
+	unsigned reset_failed:1;
+
+	unsigned _reserved:28;
 
 	pdo_firebird_error_info einfo;
 } pdo_firebird_db_handle;
