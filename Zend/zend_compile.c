@@ -8386,12 +8386,6 @@ static zend_op_array *zend_compile_func_decl_ex(
 		CG(zend_lineno) = decl->start_lineno;
 		zend_check_magic_method_implementation(
 			CG(active_class_entry), (zend_function *) op_array, lcname, E_COMPILE_ERROR);
-	} else if (toplevel) {
-		/* Only register the function after a successful compile */
-		if (UNEXPECTED(zend_hash_add_ptr(CG(function_table), lcname, op_array) == NULL)) {
-			CG(zend_lineno) = decl->start_lineno;
-			do_bind_function_error(lcname, op_array, true);
-		}
 	}
 
 	/* put the implicit return on the really last line */
@@ -8402,6 +8396,13 @@ static zend_op_array *zend_compile_func_decl_ex(
 
 	pass_two(CG(active_op_array));
 	zend_oparray_context_end(&orig_oparray_context);
+
+	if (!is_method && toplevel) {
+		if (UNEXPECTED(zend_hash_add_ptr(CG(function_table), lcname, op_array) == NULL)) {
+			CG(zend_lineno) = decl->start_lineno;
+			do_bind_function_error(lcname, op_array, true);
+		}
+	}
 
 	/* Pop the loop variable stack separator */
 	zend_stack_del_top(&CG(loop_var_stack));

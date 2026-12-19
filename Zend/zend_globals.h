@@ -325,6 +325,9 @@ struct _zend_executor_globals {
 #define EG_FLAGS_IN_SHUTDOWN			(1<<0)
 #define EG_FLAGS_OBJECT_STORE_NO_REUSE	(1<<1)
 #define EG_FLAGS_IN_RESOURCE_SHUTDOWN	(1<<2)
+#define EG_FLAGS_BAILOUT_LEAKS			(1<<3)
+#define EG_FLAGS_DESTRUCTORS_SUPPRESSED	(1<<4)
+#define EG_FLAGS_IN_LINKING				(1<<5)
 
 struct _zend_ini_scanner_globals {
 	zend_file_handle *yy_in;

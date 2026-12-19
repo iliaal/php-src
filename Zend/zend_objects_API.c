@@ -72,12 +72,54 @@ ZEND_API void ZEND_FASTCALL zend_objects_store_mark_destructed(zend_objects_stor
 		do {
 			zend_object *obj = *obj_ptr;
 
-			if (IS_OBJ_VALID(obj)) {
+			if (IS_OBJ_VALID(obj) && !(OBJ_FLAGS(obj) & IS_OBJ_DESTRUCTOR_CALLED)) {
 				GC_ADD_FLAGS(obj, IS_OBJ_DESTRUCTOR_CALLED);
+				OBJ_EXTRA_FLAGS(obj) |= IS_OBJ_DESTRUCTOR_SUPPRESSED;
 			}
 			obj_ptr++;
 		} while (obj_ptr != end);
 	}
+	EG(flags) |= EG_FLAGS_DESTRUCTORS_SUPPRESSED;
+}
+
+ZEND_API void ZEND_FASTCALL zend_objects_store_clear_suppressed_destructors(zend_objects_store *objects)
+{
+	if (!(EG(flags) & EG_FLAGS_DESTRUCTORS_SUPPRESSED)) {
+		return;
+	}
+	if (objects->object_buckets && objects->top > 1) {
+		zend_object **obj_ptr = objects->object_buckets + 1;
+		zend_object **end = objects->object_buckets + objects->top;
+
+		do {
+			zend_object *obj = *obj_ptr;
+
+			if (IS_OBJ_VALID(obj)) {
+				OBJ_EXTRA_FLAGS(obj) &= ~IS_OBJ_DESTRUCTOR_SUPPRESSED;
+			}
+			obj_ptr++;
+		} while (obj_ptr != end);
+	}
+	EG(flags) &= ~EG_FLAGS_DESTRUCTORS_SUPPRESSED;
+}
+
+ZEND_API void ZEND_FASTCALL zend_objects_store_restore_suppressed_destructors(zend_objects_store *objects)
+{
+	if (objects->object_buckets && objects->top > 1) {
+		zend_object **obj_ptr = objects->object_buckets + 1;
+		zend_object **end = objects->object_buckets + objects->top;
+
+		do {
+			zend_object *obj = *obj_ptr;
+
+			if (IS_OBJ_VALID(obj) && (OBJ_EXTRA_FLAGS(obj) & IS_OBJ_DESTRUCTOR_SUPPRESSED)) {
+				OBJ_EXTRA_FLAGS(obj) &= ~IS_OBJ_DESTRUCTOR_SUPPRESSED;
+				GC_DEL_FLAGS(obj, IS_OBJ_DESTRUCTOR_CALLED);
+			}
+			obj_ptr++;
+		} while (obj_ptr != end);
+	}
+	EG(flags) &= ~EG_FLAGS_DESTRUCTORS_SUPPRESSED;
 }
 
 ZEND_API void ZEND_FASTCALL zend_objects_store_free_object_storage(zend_objects_store *objects, bool fast_shutdown)

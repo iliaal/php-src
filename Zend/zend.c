@@ -1275,6 +1275,86 @@ ZEND_API ZEND_COLD ZEND_NORETURN void _zend_bailout(const char *filename, uint32
 }
 /* }}} */
 
+ZEND_API void zend_bailout_snapshot_capture(zend_bailout_snapshot *snapshot)
+{
+	snapshot->current_execute_data = EG(current_execute_data);
+	snapshot->vm_stack_top = EG(vm_stack_top);
+	snapshot->compiled_filename = CG(compiled_filename);
+	snapshot->active_op_array = CG(active_op_array);
+	snapshot->compiler_active = CG(in_compilation) || CG(compiled_filename) != NULL
+		|| EG(record_errors) || (EG(flags) & EG_FLAGS_IN_LINKING)
+		|| (EG(in_autoload) && zend_hash_num_elements(EG(in_autoload)))
+		|| (CG(delayed_autoloads) && zend_hash_num_elements(CG(delayed_autoloads)))
+		|| (CG(delayed_variance_obligations)
+			&& zend_hash_num_elements(CG(delayed_variance_obligations)));
+	snapshot->gc_protected = gc_protected();
+	snapshot->gc_enabled = gc_enabled();
+	snapshot->unclean_shutdown = CG(unclean_shutdown);
+	snapshot->record_errors = EG(record_errors);
+	snapshot->delayed_oom_state = EG(delayed_oom).state;
+	snapshot->exception = EG(exception);
+	snapshot->prev_exception = EG(prev_exception);
+	zend_objects_store_clear_suppressed_destructors(&EG(objects_store));
+}
+
+ZEND_API bool zend_bailout_snapshot_can_resume(const zend_bailout_snapshot *snapshot)
+{
+	return !snapshot->compiler_active && !snapshot->exception && !snapshot->prev_exception
+		&& EG(vm_stack_top) == snapshot->vm_stack_top;
+}
+
+static bool zend_bailout_snapshot_has_bailout_state(const zend_bailout_snapshot *snapshot)
+{
+	return (EG(flags) & EG_FLAGS_DESTRUCTORS_SUPPRESSED)
+		|| CG(unclean_shutdown) != snapshot->unclean_shutdown
+		|| EG(delayed_oom).state != snapshot->delayed_oom_state;
+}
+
+ZEND_API bool zend_bailout_snapshot_restore(const zend_bailout_snapshot *snapshot)
+{
+	zend_gc_status gc_status;
+	bool bailout_state = zend_bailout_snapshot_has_bailout_state(snapshot);
+
+	if (!bailout_state) {
+		return true;
+	}
+	if (snapshot->compiler_active || snapshot->exception
+			|| snapshot->prev_exception
+			|| snapshot->delayed_oom_state == ZEND_OOM_STATE_PENDING
+			|| snapshot->delayed_oom_state == ZEND_OOM_STATE_HANDLING
+			|| EG(delayed_oom).state == ZEND_OOM_STATE_PENDING) {
+		return false;
+	}
+
+	if (CG(compiled_filename) != snapshot->compiled_filename
+				|| CG(active_op_array) != snapshot->active_op_array) {
+		shutdown_compiler();
+		zend_init_compiler_data_structures();
+		CG(active_op_array) = snapshot->active_op_array;
+	}
+	EG(current_execute_data) = snapshot->current_execute_data;
+	if (!snapshot->record_errors && EG(record_errors)) {
+		EG(record_errors) = false;
+		zend_free_recorded_errors();
+	}
+	if (EG(flags) & EG_FLAGS_DESTRUCTORS_SUPPRESSED) {
+		zend_objects_store_restore_suppressed_destructors(&EG(objects_store));
+	}
+	zend_gc_get_status(&gc_status);
+	if (!gc_status.full) {
+		gc_protect(snapshot->gc_protected && (snapshot->gc_enabled || !gc_enabled()));
+	}
+	if (snapshot->delayed_oom_state == ZEND_OOM_STATE_NONE
+			&& EG(delayed_oom).state == ZEND_OOM_STATE_HANDLED) {
+		EG(delayed_oom).state = ZEND_OOM_STATE_NONE;
+	}
+	if (!snapshot->unclean_shutdown && CG(unclean_shutdown)) {
+		CG(unclean_shutdown) = 0;
+		EG(flags) |= EG_FLAGS_BAILOUT_LEAKS;
+	}
+	return true;
+}
+
 ZEND_API size_t zend_get_page_size(void)
 {
 #ifdef _WIN32

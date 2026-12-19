@@ -294,6 +294,25 @@ void zend_set_utility_values(zend_utility_values *utility_values);
 void zend_unload_modules(void);
 
 ZEND_API ZEND_COLD ZEND_NORETURN void _zend_bailout(const char *filename, uint32_t lineno);
+
+typedef struct _zend_bailout_snapshot {
+	zend_execute_data *current_execute_data;
+	zval *vm_stack_top;
+	zend_string *compiled_filename;
+	struct _zend_op_array *active_op_array;
+	bool compiler_active;
+	bool gc_protected;
+	bool gc_enabled;
+	bool unclean_shutdown;
+	bool record_errors;
+	zend_oom_state delayed_oom_state;
+	zend_object *exception;
+	zend_object *prev_exception;
+} zend_bailout_snapshot;
+
+ZEND_API void zend_bailout_snapshot_capture(zend_bailout_snapshot *snapshot);
+ZEND_API bool zend_bailout_snapshot_can_resume(const zend_bailout_snapshot *snapshot);
+ZEND_API bool zend_bailout_snapshot_restore(const zend_bailout_snapshot *snapshot);
 ZEND_API size_t zend_get_page_size(void);
 
 ZEND_API size_t zend_vspprintf(char **pbuf, size_t max_len, const char *format, va_list ap);
