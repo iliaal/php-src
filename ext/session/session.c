@@ -41,6 +41,7 @@
 #include "ext/standard/url_scanner_ex.h"
 #include "ext/standard/info.h"
 #include "zend_smart_str.h"
+#include "zend_exceptions.h"
 #include "ext/standard/url.h"
 #include "ext/standard/basic_functions.h"
 #include "ext/standard/head.h"
@@ -2505,12 +2506,20 @@ PHP_FUNCTION(session_regenerate_id)
 		RETURN_THROWS();
 	}
 	if (PS(use_strict_mode)) {
-		if ((!PS(mod_user_implemented) && PS(mod)->s_validate_sid) || !Z_ISUNDEF(PS(mod_user_names).ps_validate_sid)) {
+		if ((!PS(mod_user_implemented) && PS(mod)->s_validate_sid && PS(mod)->s_validate_sid != php_session_validate_sid) || !Z_ISUNDEF(PS(mod_user_names).ps_validate_sid)) {
 			int limit = 3;
 			/* Try to generate non-existing ID */
-			while (limit-- && PS(mod)->s_validate_sid(&PS(mod_data), PS(id)) == SUCCESS) {
+			while (PS(mod)->s_validate_sid(&PS(mod_data), PS(id)) == SUCCESS) {
 				zend_string_release_ex(PS(id), 0);
 				PS(id) = NULL;
+				if (limit-- == 0) {
+					PS(mod)->s_close(&PS(mod_data));
+					PS(session_status) = php_session_none;
+					if (!EG(exception)) {
+						zend_throw_error(NULL, "Failed to create session ID by collision: %s (path: %s)", PS(mod)->s_name, PS(save_path));
+					}
+					RETURN_THROWS();
+				}
 				PS(id) = PS(mod)->s_create_sid(&PS(mod_data));
 				if (!PS(id)) {
 					PS(mod)->s_close(&PS(mod_data));
@@ -2520,6 +2529,20 @@ PHP_FUNCTION(session_regenerate_id)
 					}
 					RETURN_THROWS();
 				}
+			}
+			if (EG(exception)) {
+				zend_object *exception = EG(exception);
+				EG(exception) = NULL;
+				zend_string_release_ex(PS(id), 0);
+				PS(id) = NULL;
+				PS(mod)->s_close(&PS(mod_data));
+				PS(session_status) = php_session_none;
+				if (EG(exception)) {
+					zend_exception_set_previous(EG(exception), exception);
+				} else {
+					EG(exception) = exception;
+				}
+				RETURN_THROWS();
 			}
 		}
 		// TODO warn that ID cannot be verified? else { }
@@ -2579,7 +2602,7 @@ PHP_FUNCTION(session_create_id)
 			if (!new_id) {
 				break;
 			}
-			if (!PS(mod)->s_validate_sid || (PS(mod_user_implemented) && Z_ISUNDEF(PS(mod_user_names).ps_validate_sid))) {
+			if (!PS(mod)->s_validate_sid || PS(mod)->s_validate_sid == php_session_validate_sid || (PS(mod_user_implemented) && Z_ISUNDEF(PS(mod_user_names).ps_validate_sid))) {
 				break;
 			} else {
 				/* Detect collision and retry */
