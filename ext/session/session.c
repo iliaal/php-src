@@ -287,6 +287,44 @@ static zend_string *php_session_encode(void)
 	return NULL;
 }
 
+static void php_session_clean_vars(void)
+{
+	IF_SESSION_VARS() {
+		zval *sess_var = Z_REFVAL(PS(http_session_vars));
+		zval old_vars;
+		ZVAL_COPY_VALUE(&old_vars, sess_var);
+		array_init(sess_var);
+		zval_ptr_dtor(&old_vars);
+	}
+}
+
+static void php_session_abort_after_decode_exception(uint32_t generation)
+{
+	zend_object *exception = EG(exception);
+	zval old_vars;
+	ZVAL_UNDEF(&old_vars);
+	IF_SESSION_VARS() {
+		zval *sess_var = Z_REFVAL(PS(http_session_vars));
+		ZVAL_COPY_VALUE(&old_vars, sess_var);
+		array_init(sess_var);
+	}
+	if (!ZEND_HAS_OOM()) {
+		EG(exception) = NULL;
+	}
+	if (PS(session_generation) == generation) {
+		php_session_abort();
+	}
+	zval_ptr_dtor(&old_vars);
+	if (ZEND_HAS_OOM()) {
+		return;
+	}
+	if (EG(exception)) {
+		zend_exception_set_previous(EG(exception), exception);
+	} else {
+		EG(exception) = exception;
+	}
+}
+
 static ZEND_COLD void php_session_cancel_decode(void)
 {
 	php_session_destroy();
@@ -298,9 +336,18 @@ static zend_result php_session_decode(const zend_string *data)
 {
 	ZEND_ASSERT(PS(serializer));
 	zend_result result = SUCCESS;
+	uint32_t generation = PS(session_generation);
 	zend_try {
-		if (PS(serializer)->decode(ZSTR_VAL(data), ZSTR_LEN(data)) == FAILURE) {
-			php_session_cancel_decode();
+		zend_result decode_result = PS(serializer)->decode(ZSTR_VAL(data), ZSTR_LEN(data));
+		if (EG(exception)) {
+			if (PS(session_generation) == generation) {
+				php_session_abort_after_decode_exception(generation);
+			}
+			result = FAILURE;
+		} else if (decode_result == FAILURE) {
+			if (PS(session_generation) == generation) {
+				php_session_cancel_decode();
+			}
 			result = FAILURE;
 		}
 	} zend_catch {
@@ -432,6 +479,7 @@ static zend_result php_session_initialize(void)
 	bool is_new_id = false;
 
 	PS(session_status) = php_session_active;
+	uint32_t generation = ++PS(session_generation);
 
 	if (!PS(mod)) {
 		PS(session_status) = php_session_disabled;
@@ -521,8 +569,11 @@ static zend_result php_session_initialize(void)
 		if (PS(lazy_write) && !is_new_id) {
 			PS(session_vars) = zend_string_copy(val);
 		}
-		php_session_decode(val);
+		zend_result decode_result = php_session_decode(val);
 		zend_string_release_ex(val, false);
+		if (decode_result == FAILURE && EG(exception) && PS(session_generation) == generation) {
+			return FAILURE;
+		}
 	}
 
 	php_session_cleanup_filename();
@@ -1102,6 +1153,7 @@ PS_SERIALIZER_DECODE_FUNC(php_serialize)
 	php_unserialize_data_t var_hash;
 	bool result;
 	zend_string *var_name = ZSTR_INIT_LITERAL("_SESSION", false);
+	uint32_t generation = PS(session_generation);
 
 	ZVAL_NULL(&session_vars);
 	php_session_unserialize_init(&var_hash);
@@ -1116,6 +1168,11 @@ PS_SERIALIZER_DECODE_FUNC(php_serialize)
 	if (!result) {
 		zval_ptr_dtor(&session_vars);
 		array_init(&session_vars);
+	}
+	if (PS(session_generation) != generation) {
+		zval_ptr_dtor(&session_vars);
+		zend_string_release_ex(var_name, false);
+		return result || !vallen ? SUCCESS : FAILURE;
 	}
 
 	if (!Z_ISUNDEF(PS(http_session_vars))) {
@@ -1857,7 +1914,7 @@ PHPAPI zend_result php_session_start(void)
 	}
 
 	if (php_session_initialize() == FAILURE
-		|| php_session_cache_limiter() == -2) {
+		|| (!EG(exception) && php_session_cache_limiter() == -2)) {
 		PS(session_status) = php_session_none;
 		if (PS(id)) {
 			zend_string_release_ex(PS(id), false);
@@ -2809,16 +2866,11 @@ PHP_FUNCTION(session_start)
 	php_session_start();
 
 	if (PS(session_status) != php_session_active) {
-		IF_SESSION_VARS() {
-			zval *sess_var = Z_REFVAL(PS(http_session_vars));
-			SEPARATE_ARRAY(sess_var);
-			/* Clean $_SESSION. */
-			zend_hash_clean(Z_ARRVAL_P(sess_var));
-		}
+		php_session_clean_vars();
 		RETURN_FALSE;
 	}
 
-	if (read_and_close) {
+	if (read_and_close && !EG(exception)) {
 		php_session_flush(false);
 	}
 
@@ -2840,13 +2892,7 @@ PHP_FUNCTION(session_unset)
 		RETURN_FALSE;
 	}
 
-	IF_SESSION_VARS() {
-		zval *sess_var = Z_REFVAL(PS(http_session_vars));
-		SEPARATE_ARRAY(sess_var);
-
-		/* Clean $_SESSION. */
-		zend_hash_clean(Z_ARRVAL_P(sess_var));
-	}
+	php_session_clean_vars();
 	RETURN_TRUE;
 }
 
