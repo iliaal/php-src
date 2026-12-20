@@ -8041,16 +8041,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -8058,7 +8051,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -8067,11 +8066,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -10598,16 +10609,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -10615,7 +10619,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -10624,11 +10634,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -11559,16 +11581,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -11576,7 +11591,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -11585,11 +11606,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_UNUSED == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -13261,16 +13294,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -13278,7 +13304,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -13287,11 +13319,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -19528,16 +19572,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -19545,7 +19582,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -19554,11 +19597,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -21065,16 +21120,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -21082,7 +21130,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -21091,11 +21145,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -21827,16 +21893,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -21844,7 +21903,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -21853,11 +21918,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_UNUSED == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -22927,16 +23004,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -22944,7 +23014,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -22953,11 +23029,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -26268,16 +26356,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -26285,7 +26366,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -26294,11 +26381,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -26380,8 +26479,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -26398,11 +26499,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -26425,7 +26546,10 @@ num_index_dim:
 			if (IS_CONST == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {
@@ -28527,16 +28651,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -28544,7 +28661,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -28553,11 +28676,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -28638,8 +28773,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -28656,11 +28793,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -28683,7 +28840,10 @@ num_index_dim:
 			if (IS_TMP_VAR == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {
@@ -30295,16 +30455,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -30312,7 +30465,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -30321,11 +30480,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_UNUSED == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -32403,16 +32574,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -32420,7 +32584,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -32429,11 +32599,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -32515,8 +32697,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -32533,11 +32717,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -32560,7 +32764,10 @@ num_index_dim:
 			if (IS_CV == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {
@@ -44356,16 +44563,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -44373,7 +44573,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -44382,11 +44588,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -44468,8 +44686,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -44486,11 +44706,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -44513,7 +44753,10 @@ num_index_dim:
 			if (IS_CONST == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {
@@ -48019,16 +48262,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -48036,7 +48272,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -48045,11 +48287,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -48130,8 +48384,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -48148,11 +48404,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -48175,7 +48451,10 @@ num_index_dim:
 			if (IS_TMP_VAR == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {
@@ -49724,16 +50003,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -49741,7 +50013,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -49750,11 +50028,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_UNUSED == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -53189,16 +53479,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -53206,7 +53489,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -53215,11 +53504,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -53301,8 +53602,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -53319,11 +53622,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -53346,7 +53669,10 @@ num_index_dim:
 			if (IS_CV == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {
@@ -60951,16 +61277,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -60968,7 +61287,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -60977,11 +61302,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -63508,16 +63845,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -63525,7 +63855,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -63534,11 +63870,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -64367,16 +64715,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -64384,7 +64725,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -64393,11 +64740,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_UNUSED == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -66069,16 +66428,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CONST == IS_CV || IS_CONST == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -66086,7 +66438,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -66095,11 +66453,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -72336,16 +72706,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -72353,7 +72716,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -72362,11 +72731,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -73873,16 +74254,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -73890,7 +74264,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -73899,11 +74279,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -74535,16 +74927,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -74552,7 +74937,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -74561,11 +74952,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_UNUSED == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -75635,16 +76038,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_TMP_VAR == IS_CV || IS_TMP_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -75652,7 +76048,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -75661,11 +76063,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -78976,16 +79390,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -78993,7 +79400,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -79002,11 +79415,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -79088,8 +79513,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -79106,11 +79533,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -79133,7 +79580,10 @@ num_index_dim:
 			if (IS_CONST == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {
@@ -81235,16 +81685,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -81252,7 +81695,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -81261,11 +81710,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -81346,8 +81807,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -81364,11 +81827,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -81391,7 +81874,10 @@ num_index_dim:
 			if (IS_TMP_VAR == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {
@@ -83003,16 +83489,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -83020,7 +83499,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -83029,11 +83514,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_UNUSED == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -85111,16 +85608,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_VAR == IS_CV || IS_VAR == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -85128,7 +85618,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -85137,11 +85633,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -85223,8 +85731,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -85241,11 +85751,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -85268,7 +85798,10 @@ num_index_dim:
 			if (IS_CV == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {
@@ -97064,16 +97597,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -97081,7 +97607,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -97090,11 +97622,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -97176,8 +97720,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -97194,11 +97740,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_CONST == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -97221,7 +97787,10 @@ num_index_dim:
 			if (IS_CONST == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {
@@ -100727,16 +101296,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -100744,7 +101306,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -100753,11 +101321,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -100838,8 +101418,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -100856,11 +101438,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_TMP_VAR == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -100883,7 +101485,10 @@ num_index_dim:
 			if (IS_TMP_VAR == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {
@@ -102330,16 +102935,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -102347,7 +102945,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -102356,11 +102960,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_UNUSED == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -105795,16 +106411,9 @@ num_index:
 			offset = Z_REFVAL_P(offset);
 			goto add_again;
 		} else if (UNEXPECTED(Z_TYPE_P(offset) == IS_NULL)) {
-			zval tmp;
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				ZVAL_COPY(&tmp, expr_ptr);
-			}
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			zend_error(E_DEPRECATED, "Using null as an array offset is deprecated, use an empty string instead");
-			if (IS_CV == IS_CV || IS_CV == IS_VAR) {
-				/* A userland error handler can do funky things to the expression, so reset it */
-				zval_ptr_dtor(expr_ptr);
-				ZVAL_COPY_VALUE(expr_ptr, &tmp);
-			}
 			if (UNEXPECTED(EG(exception))) {
 				zval_ptr_dtor_nogc(expr_ptr);
 				HANDLE_EXCEPTION();
@@ -105812,7 +106421,13 @@ num_index:
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else if (Z_TYPE_P(offset) == IS_DOUBLE) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_FALSE) {
 			hval = 0;
@@ -105821,11 +106436,23 @@ num_index:
 			hval = 1;
 			goto num_index;
 		} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-			zend_use_resource_as_offset(offset);
 			hval = Z_RES_HANDLE_P(offset);
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
+			zend_use_resource_as_offset(offset);
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			goto num_index;
 		} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+			ZVAL_COPY_VALUE(&new_expr, expr_ptr);
+			expr_ptr = &new_expr;
 			ZVAL_UNDEFINED_OP2();
+			if (UNEXPECTED(EG(exception))) {
+				zval_ptr_dtor_nogc(expr_ptr);
+				HANDLE_EXCEPTION();
+			}
 			str = ZSTR_EMPTY_ALLOC();
 			goto str_index;
 		} else {
@@ -105907,8 +106534,10 @@ num_index_dim:
 				 * Temporarily increase the refcount to detect this situation. */
 				GC_TRY_ADDREF(ht);
 				hval = zend_dval_to_lval_safe(Z_DVAL_P(offset));
-				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
-					zend_array_destroy(ht);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
 					break;
 				}
 				if (EG(exception)) {
@@ -105925,11 +106554,31 @@ num_index_dim:
 				hval = 1;
 				goto num_index_dim;
 			} else if (Z_TYPE_P(offset) == IS_RESOURCE) {
-				zend_use_resource_as_offset(offset);
 				hval = Z_RES_HANDLE_P(offset);
+				GC_TRY_ADDREF(ht);
+				zend_use_resource_as_offset(offset);
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				goto num_index_dim;
 			} else if (IS_CV == IS_CV && Z_TYPE_P(offset) == IS_UNDEF) {
+				GC_TRY_ADDREF(ht);
 				ZVAL_UNDEFINED_OP2();
+				if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
+					if (!GC_REFCOUNT(ht)) {
+						zend_array_destroy(ht);
+					}
+					break;
+				}
+				if (EG(exception)) {
+					break;
+				}
 				key = ZSTR_EMPTY_ALLOC();
 				goto str_index_dim;
 			} else {
@@ -105952,7 +106601,10 @@ num_index_dim:
 			if (IS_CV == IS_CONST && Z_EXTRA_P(offset) == ZEND_EXTRA_VALUE) {
 				offset++;
 			}
-			Z_OBJ_HT_P(container)->unset_dimension(Z_OBJ_P(container), offset);
+			zend_object *obj = Z_OBJ_P(container);
+			GC_ADDREF(obj);
+			obj->handlers->unset_dimension(obj, offset);
+			OBJ_RELEASE(obj);
 		} else if (UNEXPECTED(Z_TYPE_P(container) == IS_STRING)) {
 			zend_throw_error(NULL, "Cannot unset string offsets");
 		} else if (UNEXPECTED(Z_TYPE_P(container) > IS_FALSE)) {

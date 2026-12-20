@@ -504,6 +504,7 @@ static void ZEND_FASTCALL zend_jit_fetch_dim_r_helper(zend_array *ht, zval *dim,
 			}
 			execute_data = EG(current_execute_data);
 			opline = EX(opline);
+			hval = Z_RES_HANDLE_P(dim);
 			zend_use_resource_as_offset(dim);
 			if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
 				zend_array_destroy(ht);
@@ -522,7 +523,6 @@ static void ZEND_FASTCALL zend_jit_fetch_dim_r_helper(zend_array *ht, zval *dim,
 				}
 				return;
 			}
-			hval = Z_RES_HANDLE_P(dim);
 			goto num_index;
 		case IS_FALSE:
 			hval = 0;
@@ -651,6 +651,7 @@ static void ZEND_FASTCALL zend_jit_fetch_dim_is_helper(zend_array *ht, zval *dim
 			}
 			execute_data = EG(current_execute_data);
 			opline = EX(opline);
+			hval = Z_RES_HANDLE_P(dim);
 			zend_use_resource_as_offset(dim);
 			if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
 				zend_array_destroy(ht);
@@ -669,7 +670,6 @@ static void ZEND_FASTCALL zend_jit_fetch_dim_is_helper(zend_array *ht, zval *dim
 				}
 				return;
 			}
-			hval = Z_RES_HANDLE_P(dim);
 			goto num_index;
 		case IS_FALSE:
 			hval = 0;
@@ -770,6 +770,7 @@ static int ZEND_FASTCALL zend_jit_fetch_dim_isset_helper(zend_array *ht, zval *d
 			if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE)) {
 				GC_ADDREF(ht);
 			}
+			hval = Z_RES_HANDLE_P(dim);
 			zend_use_resource_as_offset(dim);
 			if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && !GC_DELREF(ht)) {
 				zend_array_destroy(ht);
@@ -778,7 +779,6 @@ static int ZEND_FASTCALL zend_jit_fetch_dim_isset_helper(zend_array *ht, zval *d
 			if (EG(exception)) {
 				return 0;
 			}
-			hval = Z_RES_HANDLE_P(dim);
 			goto num_index;
 		case IS_FALSE:
 			hval = 0;
@@ -917,6 +917,7 @@ static zval* ZEND_FASTCALL zend_jit_fetch_dim_rw_helper(zend_array *ht, zval *di
 			}
 			execute_data = EG(current_execute_data);
 			opline = EX(opline);
+			hval = Z_RES_HANDLE_P(dim);
 			zend_use_resource_as_offset(dim);
 			if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
 				if (!GC_REFCOUNT(ht)) {
@@ -937,7 +938,6 @@ static zval* ZEND_FASTCALL zend_jit_fetch_dim_rw_helper(zend_array *ht, zval *di
 				}
 				return NULL;
 			}
-			hval = Z_RES_HANDLE_P(dim);
 			goto num_index;
 		case IS_FALSE:
 			hval = 0;
@@ -1073,6 +1073,7 @@ static zval* ZEND_FASTCALL zend_jit_fetch_dim_w_helper(zend_array *ht, zval *dim
 			}
 			execute_data = EG(current_execute_data);
 			opline = EX(opline);
+			hval = Z_RES_HANDLE_P(dim);
 			zend_use_resource_as_offset(dim);
 			if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE) && GC_DELREF(ht) != 1) {
 				if (!GC_REFCOUNT(ht)) {
@@ -1093,7 +1094,6 @@ static zval* ZEND_FASTCALL zend_jit_fetch_dim_w_helper(zend_array *ht, zval *dim
 				}
 				return NULL;
 			}
-			hval = Z_RES_HANDLE_P(dim);
 			goto num_index;
 		case IS_FALSE:
 			hval = 0;
@@ -1879,17 +1879,22 @@ static int ZEND_FASTCALL zend_jit_isset_dim_helper(zval *container, zval *offset
 	}
 
 	if (EXPECTED(Z_TYPE_P(container) == IS_OBJECT)) {
-		return Z_OBJ_HT_P(container)->has_dimension(Z_OBJ_P(container), offset, 0);
+		zend_object *obj = Z_OBJ_P(container);
+		GC_ADDREF(obj);
+		int result = obj->handlers->has_dimension(obj, offset, 0);
+		OBJ_RELEASE(obj);
+		return result;
 	} else if (EXPECTED(Z_TYPE_P(container) == IS_STRING)) { /* string offsets */
 		zend_long lval;
+		zend_string *str = Z_STR_P(container);
 
 		if (EXPECTED(Z_TYPE_P(offset) == IS_LONG)) {
 			lval = Z_LVAL_P(offset);
 isset_str_offset:
 			if (UNEXPECTED(lval < 0)) { /* Handle negative offset */
-				lval += (zend_long)Z_STRLEN_P(container);
+				lval += (zend_long)ZSTR_LEN(str);
 			}
-			if (EXPECTED(lval >= 0) && (size_t)lval < Z_STRLEN_P(container)) {
+			if (EXPECTED(lval >= 0) && (size_t)lval < ZSTR_LEN(str)) {
 				return 1;
 			}
 		} else {
@@ -1897,7 +1902,15 @@ isset_str_offset:
 			if (Z_TYPE_P(offset) < IS_STRING /* simple scalar types */
 					|| (Z_TYPE_P(offset) == IS_STRING /* or numeric string */
 						&& IS_LONG == is_numeric_string(Z_STRVAL_P(offset), Z_STRLEN_P(offset), NULL, NULL, false))) {
+				GC_TRY_ADDREF(str);
 				lval = zval_get_long_ex(offset, /* is_strict */ true);
+				if (!(GC_FLAGS(str) & IS_STR_INTERNED) && !GC_DELREF(str)) {
+					zend_string_efree(str);
+					return 0;
+				}
+				if (EG(exception)) {
+					return 0;
+				}
 				goto isset_str_offset;
 			}
 		}
