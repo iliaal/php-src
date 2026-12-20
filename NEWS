@@ -274,6 +274,8 @@ PHP                                                                        NEWS
     rmdir(), touch(), chmod() or stat(). (Ilia Alshanetsky)
 
 - Standard:
+  . Fixed a crash in unserialize() when an error handler created the dynamic
+    property whose deprecation it was handling. (Ilia Alshanetsky)
   . Made extension names in ini_get_all() case-insensitive. (Weilin Du)
   . Fixed bug GH-25387 (Uploaded files leak in request_parse_body()).
     (Kévin Dunglas)
