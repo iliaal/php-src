@@ -338,11 +338,26 @@ han2zen (int *p1, int *p2)
 #define ustrcpy(A,B) (strcpy((char*)(A),(const char*)(B)))
 
 static void
+copy_bounded (unsigned char *to, const unsigned char *from)
+{
+  size_t len = strlen ((const char *) from);
+
+  if (len >= BUFSIZ)
+    {
+      len = BUFSIZ - 1;
+    }
+  memcpy (to, from, len);
+  to[len] = '\0';
+}
+
+static void
 do_convert (unsigned char *to, unsigned char *from, const char *code)
 {
 #ifdef HAVE_ICONV
   iconv_t cd;
   size_t from_len, to_len;
+  char *to_p = (char *) to;
+  char *from_p = (char *) from;
 
   if ((cd = iconv_open (EUCSTR, code)) == (iconv_t) - 1)
     {
@@ -350,14 +365,14 @@ do_convert (unsigned char *to, unsigned char *from, const char *code)
       if (errno == EINVAL)
 	error ("invalid code specification: \"%s\" or \"%s\"",
 	       EUCSTR, code);
-      strcpy ((char *) to, (const char *) from);
+      copy_bounded (to, from);
       return;
     }
 
   from_len = strlen ((const char *) from) + 1;
   to_len = BUFSIZ;
 
-  if ((int) iconv(cd, (char **) &from, &from_len, (char **) &to, &to_len) == -1)
+  if ((int) iconv(cd, &from_p, &from_len, &to_p, &to_len) == -1)
     {
       if (errno == EINVAL)
 	error ("invalid end of input string");
@@ -367,7 +382,7 @@ do_convert (unsigned char *to, unsigned char *from, const char *code)
 	error ("output buffer overflow at do_convert()");
       else
 	error ("something happen");
-      strcpy ((char *) to, (const char *) from);
+      copy_bounded (to, from);
       if (iconv_close (cd) != 0)
       	error ("iconv_close() error");
       return;
@@ -385,7 +400,7 @@ do_convert (unsigned char *to, unsigned char *from, const char *code)
   j = 0;
   if (strcmp (code, NEWJISSTR) == 0 || strcmp (code, OLDJISSTR) == 0)
     {
-      for (i = 0; from[i] != '\0' && j < BUFSIZ; i++)
+      for (i = 0; from[i] != '\0' && j < BUFSIZ - 1; i++)
 	{
 	  if (from[i] == ESC)
 	    {
@@ -422,7 +437,7 @@ do_convert (unsigned char *to, unsigned char *from, const char *code)
     }
   else if (strcmp (code, SJISSTR) == 0)
     {
-      for (i = 0; from[i] != '\0' && j < BUFSIZ; i++)
+      for (i = 0; from[i] != '\0' && j < BUFSIZ - 1; i++)
 	{
 	  p1 = from[i];
 	  if (p1 < 127)
@@ -450,7 +465,7 @@ do_convert (unsigned char *to, unsigned char *from, const char *code)
   if (j >= BUFSIZ)
     {
       error ("output buffer overflow at do_convert()");
-      ustrcpy (to, from);
+      copy_bounded (to, from);
     }
   else
     to[j] = '\0';
@@ -513,11 +528,21 @@ do_check_and_conv (unsigned char *to, unsigned char *from)
   if (kanji)
     {
       j = 0;
-      for (i = 0; tmp[i] != '\0' && j < BUFSIZ; i++)
+      for (i = 0; tmp[i] != '\0' && j < BUFSIZ - 1; i++)
 	{
 	  if (tmp[i] == SS2)
 	    {
 	      p1 = tmp[++i];
+	      if (p1 < 161 || p1 > 223)
+		{
+		  to[j++] = SS2;
+		  if (p1 == '\0')
+		    {
+		      break;
+		    }
+		  i--;
+		  continue;
+		}
 	      if (tmp[i + 1] == SS2)
 		{
 		  p2 = tmp[i + 2];

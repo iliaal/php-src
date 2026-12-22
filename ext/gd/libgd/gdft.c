@@ -973,8 +973,13 @@ gdImageStringFTEx (gdImage * im, int *brect, int fg, char *fontlist, double ptsi
 	if (font->have_char_map_sjis) {
 #endif
 		tmpstr = (char *) gdMalloc(BUFSIZ);
-		any2eucjp(tmpstr, string, BUFSIZ);
-		next = tmpstr;
+		if (any2eucjp(tmpstr, string, BUFSIZ) < 0) {
+			gdFree(tmpstr);
+			tmpstr = NULL;
+			next = string;
+		} else {
+			next = tmpstr;
+		}
 #ifndef JISX0208
 	} else {
 		next = string;
