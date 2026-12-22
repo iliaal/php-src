@@ -142,6 +142,8 @@ PHP                                                                        NEWS
     their own nonpersistent connection. (Ilia Alshanetsky, David Carlier)
   . Fixed bug GH-26305 (Use-after-free when a re-executed statement omits a
     bound parameter). (Yun Dou)
+  . Fixed unbounded retry when preparing a statement keeps failing with
+    SQLSTATE 42P05. (Ilia Alshanetsky)
 
 - PGSQL:
   . Fixed bug GH-26340 (leaked per-thread globals in ZTS builds). (Thomas)
