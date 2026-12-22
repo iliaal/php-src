@@ -136,6 +136,8 @@ PHP                                                                        NEWS
 - PDO_ODBC:
   . Fixed bug GH-26180 (SQLGetCursorName() length is not clamped before
     ZVAL_STRINGL() (out-of-bounds stack read)) (Calvin Buckley)
+  . Fixed a failing LOB stream being read forever during execute.
+    (Ilia Alshanetsky)
 
 - PDO_PGSQL:
   . Fixed memory leaks when Pdo\Pgsql::setNoticeCallback() callbacks reference
