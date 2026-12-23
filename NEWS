@@ -15,6 +15,10 @@ PHP                                                                        NEWS
   . Fixed segfault when building a backtrace in a VM interrupt handled right
     after an FFI call. (Daniil Gentili)
 
+- Apache2handler:
+  . Fixed a memory leak on each request in thread-safe builds when php_value
+    or php_admin_value is set per directory. (Ilia Alshanetsky)
+
 - Curl:
   . Fixed bug GH-26300 (CURLOPT_SHARE failing during an active transfer leaks
     the previous CurlShareHandle). (Yun Dou)

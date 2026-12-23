@@ -165,6 +165,7 @@ void *merge_php_config(apr_pool_t *p, void *base_conf, void *new_conf)
 		key = zend_string_dup(str, 1);
 
 		new_entry = zend_hash_add(&n->config, key, data);
+		zend_string_release_ex(key, 1);
 
 		config_entry_ctor(new_entry);
 	} ZEND_HASH_FOREACH_END();
