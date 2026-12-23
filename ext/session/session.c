@@ -264,7 +264,14 @@ static zend_string *php_session_encode(void) /* {{{ */
 {
 	IF_SESSION_VARS() {
         ZEND_ASSERT(PS(serializer));
-		return PS(serializer)->encode();
+		zend_string *enc = PS(serializer)->encode();
+		if (UNEXPECTED(EG(exception))) {
+			if (enc) {
+				zend_string_release_ex(enc, 0);
+			}
+			return NULL;
+		}
+		return enc;
 	} else {
 		php_error_docref(NULL, E_WARNING, "Cannot encode non-existent session");
 	}
@@ -551,23 +558,22 @@ static void php_session_save_current_state(int write) /* {{{ */
 				zend_string *val;
 
 				val = php_session_encode();
-				if (val) {
-					if (PS(lazy_write) && PS(session_vars)
-						&& PS(mod)->s_update_timestamp
-						&& PS(mod)->s_update_timestamp != php_session_update_timestamp
-						&& zend_string_equals(val, PS(session_vars))
-					) {
-						ret = PS(mod)->s_update_timestamp(&PS(mod_data), PS(id), val, PS(gc_maxlifetime));
-						handler_function_name = handler_class_name != NULL ? "updateTimestamp" : "update_timestamp";
-					} else {
-						ret = PS(mod)->s_write(&PS(mod_data), PS(id), val, PS(gc_maxlifetime));
-						handler_function_name = "write";
-					}
-					zend_string_release_ex(val, 0);
+				if (UNEXPECTED(val == NULL)) {
+					PS(mod)->s_close(&PS(mod_data));
+					return;
+				}
+				if (PS(lazy_write) && PS(session_vars) && ZSTR_LEN(val)
+					&& PS(mod)->s_update_timestamp
+					&& PS(mod)->s_update_timestamp != php_session_update_timestamp
+					&& zend_string_equals(val, PS(session_vars))
+				) {
+					ret = PS(mod)->s_update_timestamp(&PS(mod_data), PS(id), val, PS(gc_maxlifetime));
+					handler_function_name = handler_class_name != NULL ? "updateTimestamp" : "update_timestamp";
 				} else {
-					ret = PS(mod)->s_write(&PS(mod_data), PS(id), ZSTR_EMPTY_ALLOC(), PS(gc_maxlifetime));
+					ret = PS(mod)->s_write(&PS(mod_data), PS(id), val, PS(gc_maxlifetime));
 					handler_function_name = "write";
 				}
+				zend_string_release_ex(val, 0);
 			}
 
 			if ((ret == FAILURE) && !EG(exception)) {
@@ -1084,10 +1090,9 @@ PS_SERIALIZER_ENCODE_FUNC(php_binary) /* {{{ */
 			php_var_serialize(&buf, struc, &var_hash);
 	);
 
-	smart_str_0(&buf);
 	PHP_VAR_SERIALIZE_DESTROY(var_hash);
 
-	return buf.s;
+	return smart_str_extract(&buf);
 }
 /* }}} */
 
@@ -1149,6 +1154,7 @@ PS_SERIALIZER_ENCODE_FUNC(php) /* {{{ */
 			PHP_VAR_SERIALIZE_DESTROY(var_hash);
 			smart_str_free(&buf);
 			fail = true;
+			php_error_docref(NULL, E_WARNING, "Failed to write session data. Data contains invalid key \"%s\"", ZSTR_VAL(key));
 			break;
 		}
 		smart_str_appendc(&buf, PS_DELIMITER);
@@ -1159,10 +1165,8 @@ PS_SERIALIZER_ENCODE_FUNC(php) /* {{{ */
 		return NULL;
 	}
 
-	smart_str_0(&buf);
-
 	PHP_VAR_SERIALIZE_DESTROY(var_hash);
-	return buf.s;
+	return smart_str_extract(&buf);
 }
 /* }}} */
 
@@ -2459,12 +2463,13 @@ PHP_FUNCTION(session_regenerate_id)
 	} else {
 		zend_result ret;
 		data = php_session_encode();
-		if (data) {
-			ret = PS(mod)->s_write(&PS(mod_data), PS(id), data, PS(gc_maxlifetime));
-			zend_string_release_ex(data, 0);
-		} else {
-			ret = PS(mod)->s_write(&PS(mod_data), PS(id), ZSTR_EMPTY_ALLOC(), PS(gc_maxlifetime));
+		if (UNEXPECTED(data == NULL)) {
+			PS(mod)->s_close(&PS(mod_data));
+			PS(session_status) = php_session_none;
+			RETURN_FALSE;
 		}
+		ret = PS(mod)->s_write(&PS(mod_data), PS(id), data, PS(gc_maxlifetime));
+		zend_string_release_ex(data, 0);
 		if (ret == FAILURE) {
 			PS(mod)->s_close(&PS(mod_data));
 			PS(session_status) = php_session_none;
@@ -2683,6 +2688,10 @@ PHP_FUNCTION(session_encode)
 
 	enc = php_session_encode();
 	if (enc == NULL) {
+		RETURN_FALSE;
+	}
+	if (ZSTR_LEN(enc) == 0) {
+		zend_string_release_ex(enc, 0);
 		RETURN_FALSE;
 	}
 
