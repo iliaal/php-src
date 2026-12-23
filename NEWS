@@ -232,6 +232,8 @@ PHP                                                                        NEWS
 - Streams:
   . Fixed bug GH-21700 (_php_stream_seek() assertion triggered on negative
     offset). (David Carlier)
+  . Fixed use-after-free of a filter left on a persistent stream after the
+    request that added it. (Ilia Alshanetsky)
 
 - Sysvmsg:
   . Fixed msg_receive() reading past the end of the received message when
