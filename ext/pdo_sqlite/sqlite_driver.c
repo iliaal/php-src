@@ -465,6 +465,7 @@ static int do_callback(zend_fcall_info_cache *fcc, int argc, sqlite3_value **arg
 
 				default:
 					if (!try_convert_to_string(&retval)) {
+						sqlite3_result_error(context, "failed to invoke callback", -1);
 						ret = FAILURE;
 						break;
 					}
@@ -472,7 +473,7 @@ static int do_callback(zend_fcall_info_cache *fcc, int argc, sqlite3_value **arg
 					break;
 			}
 		} else {
-			sqlite3_result_error(context, "failed to invoke callback", 0);
+			sqlite3_result_error(context, "failed to invoke callback", -1);
 		}
 
 		if (agg_context) {
@@ -483,6 +484,7 @@ static int do_callback(zend_fcall_info_cache *fcc, int argc, sqlite3_value **arg
 		 * the context */
 		if (agg_context) {
 			if (Z_ISUNDEF(retval)) {
+				sqlite3_result_error(context, "failed to invoke callback", -1);
 				return FAILURE;
 			}
 			zval_ptr_dtor(Z_REFVAL(agg_context->val));

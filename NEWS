@@ -212,6 +212,9 @@ PHP                                                                        NEWS
     byte). (dev-null-undefined)
 
 - PDO_SQLite:
+  . Fixed user-defined function and aggregate callback errors not aborting
+    the operation, which could commit NULL or run a scan to completion after
+    the callback threw. (Ilia Alshanetsky)
   . Fixed bug GH-24990 (Statement unusable after a failed execute()). (lazerg)
 
 - PGSQL:
