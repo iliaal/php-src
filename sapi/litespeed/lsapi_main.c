@@ -541,7 +541,7 @@ static void log_message (const char *fmt, ...)
 
 static int lsapi_activate_user_ini(void);
 
-static int sapi_lsapi_activate(void)
+static int sapi_lsapi_pre_request_init(void)
 {
     char *path, *server_name;
     size_t path_len, server_name_len;
@@ -588,6 +588,11 @@ static int sapi_lsapi_activate(void)
     if (parse_user_ini && lsapi_activate_user_ini() == FAILURE) {
         return FAILURE;
     }
+    return SUCCESS;
+}
+
+static int sapi_lsapi_activate(void)
+{
     return SUCCESS;
 }
 /* {{{ sapi_module_struct cgi_sapi_module */
@@ -1488,6 +1493,7 @@ int main( int argc, char * argv[] )
     }
 
     sapi_startup(&lsapi_sapi_module);
+    lsapi_sapi_module.pre_request_init = sapi_lsapi_pre_request_init;
 
 #ifdef ZTS
     compiler_globals = ts_resource(compiler_globals_id);
