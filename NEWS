@@ -199,6 +199,8 @@ PHP                                                                        NEWS
     op_array is destroyed). (Pawel Wankiewicz)
 
 - SAPI:
+  . Fixed LSAPI_MAX_PROCESS_TIME not covering a LiteSpeed child that is
+    still reading the request header. (Ilia Alshanetsky)
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
 
