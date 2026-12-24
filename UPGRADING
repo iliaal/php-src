@@ -112,6 +112,15 @@ PHP 8.7 UPGRADE NOTES
     now emits a warning and leaves the setting unchanged. Previously such a
     value was appended to the Set-Cookie header verbatim, which let an
     application terminate one attribute and append further ones.
+  . The files session handler now keeps a locked descriptor for every
+    session it opened until the handler closes or that session is
+    destroyed. A handler that touches many sessions in one request
+    therefore holds that many descriptors and locks, where it previously
+    closed each session as soon as it touched another one. Two requests
+    that lock the same sessions in opposite orders can therefore deadlock,
+    in the same way as database rows locked in opposite orders. Destroying
+    a session the handler never opened now deletes it, and a session file
+    that cannot be locked fails the open instead of being used unlocked.
 
 - Standard:
   . ini_get_all() now matches extension names case-insensitively using ASCII
