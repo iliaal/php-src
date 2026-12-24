@@ -41,6 +41,15 @@ PHP 8.7 UPGRADE NOTES
     curl_setopt() return false, instead of being silently interpreted as a
     combination of redirect types.
 
+- Date:
+  . The Date __serialize() methods nest the properties under a key that no property can claim
+    when a property name collides with an internal field or is a canonical
+    numeric string, because the flat shape drops such a property or feeds it
+    to the internal state. Other payloads are unchanged, and older versions
+    cannot read the nested shape correctly. A DateInterval that carries
+    weekday or special relative state also emits that state now, since the
+    flat shape dropped it.
+
 - DOM:
   . While DOMXPath or Dom\XPath evaluates an expression with PHP functions
     registered, the nodes it can reach are read-only: the tree of the
