@@ -68,6 +68,14 @@ mysqlnd_set_sock_keepalive(php_stream * stream)
 /* }}} */
 
 
+static void mysqlnd_vio_restore_stream_timeout(MYSQLND_VIO * const vio)
+{
+	php_stream * net_stream = vio->data->m.get_stream(vio);
+	if (net_stream && vio->data->stream_is_socket) {
+		php_stream_set_option(net_stream, PHP_STREAM_OPTION_READ_TIMEOUT, 0, &vio->data->stream_timeout);
+	}
+}
+
 /* {{{ mysqlnd_vio::network_read */
 static enum_func_status
 MYSQLND_METHOD(mysqlnd_vio, network_read)(MYSQLND_VIO * const vio, zend_uchar * const buffer, const size_t count,
@@ -82,7 +90,39 @@ MYSQLND_METHOD(mysqlnd_vio, network_read)(MYSQLND_VIO * const vio, zend_uchar * 
 	DBG_INF_FMT("count=%zu", count);
 
 	while (to_read) {
+		zend_hrtime_t start = 0;
+		if (vio->data->options.read_deadline) {
+			zend_hrtime_t deadline = (zend_hrtime_t) vio->data->options.read_deadline * ZEND_NANO_IN_SEC;
+			zend_hrtime_t remaining;
+			struct timeval tv;
+			if (vio->data->read_deadline_used >= deadline) {
+				DBG_ERR_FMT("Read deadline exceeded");
+				return_value = FAIL;
+				break;
+			}
+			remaining = deadline - vio->data->read_deadline_used;
+			if (vio->data->stream_is_socket
+					&& (vio->data->stream_timeout.tv_sec > 0 || vio->data->stream_timeout.tv_usec > 0)) {
+				zend_hrtime_t stream_timeout = (zend_hrtime_t) vio->data->stream_timeout.tv_sec * ZEND_NANO_IN_SEC
+					+ (zend_hrtime_t) vio->data->stream_timeout.tv_usec * 1000;
+				if (stream_timeout < remaining) {
+					remaining = stream_timeout;
+				}
+			}
+			tv.tv_sec = remaining / ZEND_NANO_IN_SEC;
+			tv.tv_usec = (remaining % ZEND_NANO_IN_SEC) / 1000;
+			if (tv.tv_sec == 0 && tv.tv_usec == 0) {
+				tv.tv_usec = 1;
+			}
+			if (vio->data->stream_is_socket) {
+				php_stream_set_option(net_stream, PHP_STREAM_OPTION_READ_TIMEOUT, 0, &tv);
+			}
+			start = zend_hrtime();
+		}
 		ssize_t ret = php_stream_read(net_stream, (char *) p, to_read);
+		if (vio->data->options.read_deadline) {
+			vio->data->read_deadline_used += zend_hrtime() - start;
+		}
 		if (ret <= 0) {
 			DBG_ERR_FMT("Error while reading header from socket");
 			return_value = FAIL;
@@ -105,6 +145,10 @@ MYSQLND_METHOD(mysqlnd_vio, network_write)(MYSQLND_VIO * const vio, const zend_u
 	ssize_t ret;
 	DBG_ENTER("mysqlnd_vio::network_write");
 	DBG_INF_FMT("sending %zu bytes", count);
+	vio->data->read_deadline_used = 0;
+	if (vio->data->options.read_deadline) {
+		mysqlnd_vio_restore_stream_timeout(vio);
+	}
 	ret = php_stream_write(vio->data->m.get_stream(vio), (char *)buffer, count);
 	DBG_RETURN(ret);
 }
@@ -266,6 +310,7 @@ MYSQLND_METHOD(mysqlnd_vio, post_connect_set_opt)(MYSQLND_VIO * const vio, const
 {
 	php_stream * net_stream = vio->data->m.get_stream(vio);
 	DBG_ENTER("mysqlnd_vio::post_connect_set_opt");
+	vio->data->read_deadline_used = 0;
 	if (net_stream) {
 		if (vio->data->options.timeout_read) {
 			struct timeval tv;
@@ -273,6 +318,10 @@ MYSQLND_METHOD(mysqlnd_vio, post_connect_set_opt)(MYSQLND_VIO * const vio, const
 			tv.tv_sec = vio->data->options.timeout_read;
 			tv.tv_usec = 0;
 			php_stream_set_option(net_stream, PHP_STREAM_OPTION_READ_TIMEOUT, 0, &tv);
+		}
+		vio->data->stream_is_socket = memcmp(scheme.s, "pipe://", sizeof("pipe://") - 1) != 0;
+		if (vio->data->stream_is_socket) {
+			vio->data->stream_timeout = ((php_netstream_data_t*)net_stream->abstract)->timeout;
 		}
 
 		if (!memcmp(scheme.s, "tcp://", sizeof("tcp://") - 1)) {
@@ -435,6 +484,12 @@ MYSQLND_METHOD(mysqlnd_vio, set_client_option)(MYSQLND_VIO * const net, enum_mys
 		}
 		case MYSQL_OPT_READ_TIMEOUT:
 			net->data->options.timeout_read = *(unsigned int*) value;
+			break;
+		case MYSQLND_OPT_READ_DEADLINE:
+			net->data->options.read_deadline = *(unsigned int*) value;
+			if (!net->data->options.read_deadline) {
+				mysqlnd_vio_restore_stream_timeout(net);
+			}
 			break;
 #ifdef WHEN_SUPPORTED_BY_MYSQLI
 		case MYSQL_OPT_WRITE_TIMEOUT:

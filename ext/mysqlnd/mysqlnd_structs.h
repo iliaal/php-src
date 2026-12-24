@@ -236,6 +236,7 @@ typedef struct st_mysqlnd_vio_options
 	/* timeouts */
 	unsigned int timeout_connect;
 	unsigned int timeout_read;
+	unsigned int read_deadline;
 	unsigned int timeout_write;
 
 	size_t		net_read_buffer_size;
@@ -855,6 +856,9 @@ struct st_mysqlnd_vio_data
 	php_stream			*stream;
 	bool			ssl;
 	MYSQLND_VIO_OPTIONS	options;
+	zend_hrtime_t		read_deadline_used;
+	struct timeval		stream_timeout;
+	bool			stream_is_socket;
 #ifdef MYSQLND_DO_WIRE_CHECK_BEFORE_COMMAND
 	zend_uchar			last_command;
 #else

@@ -105,6 +105,7 @@ typedef struct {
 	unsigned emulate_prepare:1;
 	unsigned fetch_table_names:1;
 	unsigned local_infile:1;
+	unsigned int read_timeout;
 #ifndef PDO_USE_MYSQLND
 	zend_ulong max_buffer_size;
 #endif
@@ -182,6 +183,7 @@ enum {
 #if MYSQL_VERSION_ID >= 80021 || defined(PDO_USE_MYSQLND)
 	PDO_MYSQL_ATTR_LOCAL_INFILE_DIRECTORY,
 #endif
+	PDO_MYSQL_ATTR_READ_TIMEOUT,
 };
 
 #endif

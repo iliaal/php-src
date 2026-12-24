@@ -204,6 +204,12 @@ PHP                                                                        NEWS
   . Fixed PDOStatement::fetchColumn(), bindColumn(), setFetchMode() and
     fetchAll() wrapping column numbers above the int range. (Kamil Tekiela)
 
+- PDO_MYSQL:
+  . Added Pdo\Mysql::ATTR_READ_TIMEOUT, which bounds the time spent reading
+    a server response. With mysqlnd the limit is cumulative across the
+    reads that make up a response, while libmysqlclient applies it to each
+    network read. (Ilia Alshanetsky)
+
 - PDO_PGSQL:
   . Improved performance of the SQL parser that handles placeholders.
     (brainexe)
