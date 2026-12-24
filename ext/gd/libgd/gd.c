@@ -2662,6 +2662,33 @@ gdImageRectangle(gdImagePtr im, int x1, int y1, int x2, int y2, int color)
         x2 = t;
     }
 
+    if (thick > 1 && color >= 0
+        && (!im->trueColor || !im->alphaBlendingFlag || gdTrueColorGetAlpha(color) == 0)) {
+        long long half = thick >> 1;
+        long long x1ul = (long long)x1 - half;
+        long long y1ul = (long long)y1 - half;
+        long long x2lr = (long long)x2 + half;
+        long long y2lr = (long long)y2 + half;
+        long long bands[4][4] = {
+            {x1ul, y1ul, x2lr, y1ul + thick - 1},
+            {x1ul, y2lr - thick + 1, x2lr, y2lr},
+            {x1ul, y1ul + thick, x1ul + thick, y2lr - thick},
+            {x2lr - thick, y1ul + thick, x2lr, y2lr - thick},
+        };
+        for (int b = 0; b < 4; b++) {
+            long long bx1 = bands[b][0] > im->cx1 ? bands[b][0] : im->cx1;
+            long long by1 = bands[b][1] > im->cy1 ? bands[b][1] : im->cy1;
+            long long bx2 = bands[b][2] < im->cx2 ? bands[b][2] : im->cx2;
+            long long by2 = bands[b][3] < im->cy2 ? bands[b][3] : im->cy2;
+            for (long long cy = by1; cy <= by2; cy++) {
+                for (long long cx = bx1; cx <= bx2; cx++) {
+                    gdImageSetPixel(im, (int)cx, (int)cy, color);
+                }
+            }
+        }
+        return;
+    }
+
     if (thick > 1) {
         int cx, cy, x1ul, y1ul, x2lr, y2lr;
         int half = thick >> 1;
