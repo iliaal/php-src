@@ -58,7 +58,7 @@ PHPAPI ZEND_DECLARE_MODULE_GLOBALS(ps)
 
 static zend_result php_session_rfc1867_callback(unsigned int event, void *event_data, void **extra);
 static zend_result (*php_session_rfc1867_orig_callback)(unsigned int event, void *event_data, void **extra);
-static void php_session_track_init(void);
+static bool php_session_track_init(void);
 
 /* SessionHandler class */
 zend_class_entry *php_session_class_entry;
@@ -258,22 +258,38 @@ PHPAPI zval *php_get_session_var_str(const char *name, size_t name_len)
 	return NULL;
 }
 
-static void php_session_track_init(void)
+static bool php_session_track_init(void)
 {
-	zval session_vars;
+	zval session_vars, old_session_vars;
 	zend_string *var_name = ZSTR_INIT_LITERAL("_SESSION", false);
+	zend_string *id = PS(id) ? zend_string_copy(PS(id)) : NULL;
+	ZVAL_COPY_VALUE(&old_session_vars, &PS(http_session_vars));
+	ZVAL_UNDEF(&PS(http_session_vars));
 	/* Unconditionally destroy existing array -- possible dirty data */
 	zend_delete_global_variable(var_name);
-
 	if (!Z_ISUNDEF(PS(http_session_vars))) {
-		zval_ptr_dtor(&PS(http_session_vars));
+		zval_ptr_dtor(&old_session_vars);
+		zend_string_release_ex(var_name, false);
+		if (id) {
+			zend_string_release_ex(id, false);
+		}
+		return false;
 	}
 
 	array_init(&session_vars);
 	ZVAL_NEW_REF(&PS(http_session_vars), &session_vars);
+	zend_reference *installed = Z_REF(PS(http_session_vars));
 	Z_ADDREF_P(&PS(http_session_vars));
 	zend_hash_update_ind(&EG(symbol_table), var_name, &PS(http_session_vars));
 	zend_string_release_ex(var_name, false);
+	bool current = Z_ISREF(PS(http_session_vars)) && Z_REF(PS(http_session_vars)) == installed;
+	zval_ptr_dtor(&old_session_vars);
+	current = current && Z_ISREF(PS(http_session_vars)) && Z_REF(PS(http_session_vars)) == installed
+		&& ((!id && !PS(id)) || (id && PS(id) && zend_string_equals(id, PS(id))));
+	if (id) {
+		zend_string_release_ex(id, false);
+	}
+	return current;
 }
 
 static zend_string *php_session_encode(void)
@@ -290,8 +306,9 @@ static zend_string *php_session_encode(void)
 static ZEND_COLD void php_session_cancel_decode(void)
 {
 	php_session_destroy();
-	php_session_track_init();
-	php_error_docref(NULL, E_WARNING, "Failed to decode session object. Session has been destroyed");
+	if (php_session_track_init() || PS(session_status) != php_session_active) {
+		php_error_docref(NULL, E_WARNING, "Failed to decode session object. Session has been destroyed");
+	}
 }
 
 static zend_result php_session_decode(const zend_string *data)
@@ -499,7 +516,13 @@ static zend_result php_session_initialize(void)
 	}
 
 	/* Read data */
-	php_session_track_init();
+	if (!php_session_track_init()) {
+		return !EG(exception) && PS(session_status) == php_session_active && PS(id) ? SUCCESS : FAILURE;
+	}
+	if (EG(exception) || PS(session_status) != php_session_active || !PS(id)) {
+		php_session_abort();
+		return FAILURE;
+	}
 	if (PS(mod)->s_read(&PS(mod_data), PS(id), &val, PS(gc_maxlifetime)) == FAILURE) {
 		php_session_abort();
 		/* FYI: Some broken save handlers return FAILURE for non-existent session ID, this is incorrect */
@@ -2721,6 +2744,13 @@ PHP_FUNCTION(session_decode)
 
 	if (PS(session_status) != php_session_active) {
 		php_error_docref(NULL, E_WARNING, "Session data cannot be decoded when there is no active session");
+		RETURN_FALSE;
+	}
+
+	if (!php_session_track_init()) {
+		RETURN_FALSE;
+	}
+	if (EG(exception) || PS(session_status) != php_session_active) {
 		RETURN_FALSE;
 	}
 
