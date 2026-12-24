@@ -551,6 +551,10 @@ static uint8_t php_get_display_errors_mode(zend_string *value)
 static PHP_INI_MH(OnUpdateDisplayErrors)
 {
 	PG(display_errors) = php_get_display_errors_mode(new_value);
+	if (new_value && !zend_string_equals_literal_ci(new_value, "stderr")
+			&& !zend_string_equals_literal_ci(new_value, "stdout")) {
+		zend_ini_warn_invalid_bool(new_value, entry->name, stage, PG(display_errors));
+	}
 
 	return SUCCESS;
 }
@@ -695,7 +699,7 @@ static PHP_INI_MH(OnUpdateInputEncoding)
 static PHP_INI_MH(OnUpdateReportMemleaks)
 {
 	bool *p = ZEND_INI_GET_ADDR();
-	bool new_bool_value = zend_ini_parse_bool(new_value);
+	bool new_bool_value = zend_ini_parse_bool_warn(new_value, entry->name, stage);
 
 	if (!new_bool_value) {
 		php_error_docref(NULL, E_DEPRECATED, "Directive 'report_memleaks' is deprecated");

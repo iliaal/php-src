@@ -191,7 +191,7 @@ static ZEND_INI_MH(OnEnable)
 	} else {
 		/* It may be only temporarily disabled */
 		bool *p = ZEND_INI_GET_ADDR();
-		if (zend_ini_parse_bool(new_value)) {
+		if (zend_ini_parse_bool_warn(new_value, entry->name, stage)) {
 			if (*p) {
 				/* Do not warn if OPcache is enabled, as the update would be a noop anyways. */
 				return SUCCESS;

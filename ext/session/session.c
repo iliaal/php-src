@@ -967,7 +967,7 @@ static PHP_INI_MH(OnUpdateUseOnlyCookies)
 	SESSION_CHECK_OUTPUT_STATE;
 
 	bool *p = ZEND_INI_GET_ADDR();
-	*p = zend_ini_parse_bool(new_value);
+	*p = zend_ini_parse_bool_warn(new_value, entry->name, stage);
 
 	if (!*p) {
 		php_error_docref("session.configuration", E_DEPRECATED, "Disabling session.use_only_cookies INI setting is deprecated");
@@ -983,7 +983,7 @@ static PHP_INI_MH(OnUpdateUseTransSid)
 	SESSION_CHECK_OUTPUT_STATE;
 
 	bool *p = ZEND_INI_GET_ADDR();
-	*p = zend_ini_parse_bool(new_value);
+	*p = zend_ini_parse_bool_warn(new_value, entry->name, stage);
 
 	if (*p) {
 		php_error_docref("session.configuration", E_DEPRECATED, "Enabling session.use_trans_sid INI setting is deprecated");

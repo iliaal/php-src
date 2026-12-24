@@ -5326,7 +5326,7 @@ static ZEND_INI_MH(OnUpdateFFIEnable) /* {{{ */
 	if (zend_string_equals_literal_ci(new_value, "preload")) {
 		FFI_G(restriction) = ZEND_FFI_PRELOAD;
 	} else {
-		FFI_G(restriction) = (zend_ffi_api_restriction)zend_ini_parse_bool(new_value);
+		FFI_G(restriction) = (zend_ffi_api_restriction)zend_ini_parse_bool_warn(new_value, entry->name, stage);
 	}
 	return SUCCESS;
 }

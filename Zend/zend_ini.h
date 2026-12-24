@@ -93,6 +93,9 @@ ZEND_API zend_string *zend_ini_str(const char *name, size_t name_length, bool or
 ZEND_API zend_string *zend_ini_str_ex(const char *name, size_t name_length, bool orig, bool *exists);
 ZEND_API zend_string *zend_ini_get_value(zend_string *name);
 ZEND_API bool zend_ini_parse_bool(const zend_string *str);
+ZEND_API bool zend_ini_value_is_bool(const zend_string *str);
+ZEND_API void zend_ini_warn_invalid_bool(const zend_string *str, zend_string *setting, int stage, zend_long interpreted);
+ZEND_API bool zend_ini_parse_bool_warn(const zend_string *str, zend_string *setting, int stage);
 
 #define zend_ini_bool_literal(name) zend_ini_parse_bool(zend_ini_str((name), sizeof("" name) - 1, false))
 #define zend_ini_long_literal(name) zend_ini_long((name), sizeof("" name) - 1, false)
