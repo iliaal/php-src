@@ -265,6 +265,8 @@ PHP                                                                        NEWS
     for EAGAIN. (lacatoire)
 
 - SPL:
+  . Fixed SplFixedArray serialization dropping a numeric-string property or
+    turning it into an element. (Ilia Alshanetsky)
   . Fixed bug GH-23385 (SplDoublyLinkedList::serialize() use-after-free when
     __serialize() removes an element). (David Carlier)
 
