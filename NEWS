@@ -53,6 +53,9 @@ PHP                                                                        NEWS
     (Alexander Danilov)
 
 - GD:
+  . Fixed imagegif(), imagepng(), and imagejpeg() reading freed image data
+    when a stream wrapper converted the image during encoding.
+    (Ilia Alshanetsky)
   . Fixed imagecolormatch() and imagejpeg() ValueError messages. (lacatoire)
   . Fixed imagettftext(), imagefttext(), imagettfbbox() and imageftbbox()
     accepting a non-finite angle. (lacatoire)
