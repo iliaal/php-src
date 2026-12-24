@@ -1282,6 +1282,19 @@ BGD_DECLARE(void) gdImageSetPixel(gdImagePtr im, int x, int y, int color)
     }
 }
 
+static int gdImagePaletteColorMap(gdImagePtr im, gdImagePtr src, int *map, int p)
+{
+    int mapped = map[p];
+    if (mapped < 0 || mapped >= im->colorsTotal || im->open[mapped]
+        || im->red[mapped] != src->red[p] || im->green[mapped] != src->green[p]
+        || im->blue[mapped] != src->blue[p] || im->alpha[mapped] != src->alpha[p]) {
+        mapped = gdImageColorResolveAlpha(im, src->red[p], src->green[p], src->blue[p],
+                                          src->alpha[p]);
+        map[p] = mapped;
+    }
+    return mapped;
+}
+
 static void gdImageBrushApply(gdImagePtr im, int x, int y)
 {
     int lx, ly;
@@ -1347,7 +1360,8 @@ static void gdImageBrushApply(gdImagePtr im, int x, int y)
                                             im, gdTrueColorGetRed(p), gdTrueColorGetGreen(p),
                                             gdTrueColorGetBlue(p), gdTrueColorGetAlpha(p)));
                     } else {
-                        gdImageSetPixel(im, lx, ly, im->brushColorMap[p]);
+                        gdImageSetPixel(im, lx, ly,
+                                        gdImagePaletteColorMap(im, im->brush, im->brushColorMap, p));
                     }
                 }
                 srcx++;
@@ -1386,7 +1400,7 @@ static void gdImageTileApply(gdImagePtr im, int x, int y)
                     gdImageColorResolveAlpha(im, gdTrueColorGetRed(p), gdTrueColorGetGreen(p),
                                              gdTrueColorGetBlue(p), gdTrueColorGetAlpha(p)));
             } else {
-                gdImageSetPixel(im, x, y, im->tileColorMap[p]);
+                gdImageSetPixel(im, x, y, gdImagePaletteColorMap(im, tile, im->tileColorMap, p));
             }
         }
     }
