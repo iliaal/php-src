@@ -653,6 +653,14 @@ void gdImagePaletteCopy (gdImagePtr to, gdImagePtr from)
 	if (to->trueColor || from->trueColor) {
 		return;
 	}
+	for (i = 0; i < from->colorsTotal; i++) {
+		if (!from->open[i]) {
+			break;
+		}
+	}
+	if (i == from->colorsTotal) {
+		return;
+	}
 
 	for (i = 0; i < 256; i++) {
 		xlate[i] = -1;
@@ -674,7 +682,7 @@ void gdImagePaletteCopy (gdImagePtr to, gdImagePtr from)
 		to->blue[i] = from->blue[i];
 		to->green[i] = from->green[i];
 		to->alpha[i] = from->alpha[i];
-		to->open[i] = 0;
+		to->open[i] = from->open[i];
 	}
 
 	for (i = from->colorsTotal; i < to->colorsTotal; i++) {
