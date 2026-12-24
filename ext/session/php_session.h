@@ -115,6 +115,7 @@ typedef struct _php_session_rfc1867_progress {
 	zval     *post_bytes_processed; /* data["bytes_processed"] */
 	zval     *current_file_bytes_processed;
 	zval      current_file;         /* array of currently uploading file */
+	zval      displaced_value;
 } php_session_rfc1867_progress;
 
 typedef struct _php_ps_globals {
