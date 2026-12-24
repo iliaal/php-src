@@ -741,12 +741,8 @@ static PHP_INI_MH(OnUpdateName)
 	return OnUpdateStrNotEmpty(entry, new_value, mh_arg1, mh_arg2, mh_arg3, stage);
 }
 
-static PHP_INI_MH(OnUpdateCookieLifetime)
+static bool php_session_cookie_lifetime_is_valid(const zend_string *new_value)
 {
-	SESSION_CHECK_UPLOAD_PROGRESS_STATE;
-	SESSION_CHECK_ACTIVE_STATE;
-	SESSION_CHECK_OUTPUT_STATE;
-
 #ifdef ZEND_ENABLE_ZVAL_LONG64
 	const zend_long maxcookie = ZEND_LONG_MAX - INT_MAX - 1;
 #else
@@ -761,10 +757,23 @@ static PHP_INI_MH(OnUpdateCookieLifetime)
 		} else {
 			php_error_docref(NULL, E_WARNING, "session.cookie_lifetime must be of type int");
 		}
-		return FAILURE;
+		return false;
 	}
 	if (lval < 0 || lval > maxcookie) {
 		php_error_docref(NULL, E_WARNING, "session.cookie_lifetime must be between 0 and " ZEND_LONG_FMT, maxcookie);
+		return false;
+	}
+
+	return true;
+}
+
+static PHP_INI_MH(OnUpdateCookieLifetime)
+{
+	SESSION_CHECK_UPLOAD_PROGRESS_STATE;
+	SESSION_CHECK_ACTIVE_STATE;
+	SESSION_CHECK_OUTPUT_STATE;
+
+	if (!php_session_cookie_lifetime_is_valid(new_value)) {
 		return FAILURE;
 	}
 
@@ -780,27 +789,36 @@ static PHP_INI_MH(OnUpdateSessionLong)
 	return OnUpdateLong(entry, new_value, mh_arg1, mh_arg2, mh_arg3, stage);
 }
 
+static bool php_session_string_has_no_nul_byte(const char *name, const zend_string *new_value, int stage)
+{
+	if (new_value && zend_str_has_nul_byte(new_value)) {
+		if (stage != ZEND_INI_STAGE_DEACTIVATE) {
+			php_error_docref(NULL, E_WARNING, "\"%s\" must not contain null bytes", name);
+		}
+		return false;
+	}
+
+	return true;
+}
+
 static PHP_INI_MH(OnUpdateSessionStr)
 {
 	SESSION_CHECK_UPLOAD_PROGRESS_STATE;
 	SESSION_CHECK_ACTIVE_STATE;
 	SESSION_CHECK_OUTPUT_STATE;
 
-	if (new_value && zend_str_has_nul_byte(new_value)) {
-		if (stage != ZEND_INI_STAGE_DEACTIVATE) {
-			php_error_docref(NULL, E_WARNING, "\"%pS\" must not contain null bytes", entry->name);
-		}
+	if (!php_session_string_has_no_nul_byte(ZSTR_VAL(entry->name), new_value, stage)) {
 		return FAILURE;
 	}
 
 	return OnUpdateStr(entry, new_value, mh_arg1, mh_arg2, mh_arg3, stage);
 }
 
-static bool php_session_cookie_attr_is_valid(const zend_ini_entry *entry, const zend_string *new_value, int stage, const char *forbidden, const char *forbidden_msg)
+static bool php_session_cookie_attr_is_valid(const char *name, const zend_string *new_value, int stage, const char *forbidden, const char *forbidden_msg)
 {
 	if (new_value && strpbrk(ZSTR_VAL(new_value), forbidden) != NULL) {
 		if (stage != ZEND_INI_STAGE_DEACTIVATE) {
-			php_error_docref(NULL, E_WARNING, "\"%s\" must not contain any of the following characters \"%s\"", ZSTR_VAL(entry->name), forbidden_msg);
+			php_error_docref(NULL, E_WARNING, "\"%s\" must not contain any of the following characters \"%s\"", name, forbidden_msg);
 		}
 		return false;
 	}
@@ -810,7 +828,7 @@ static bool php_session_cookie_attr_is_valid(const zend_ini_entry *entry, const 
 
 static PHP_INI_MH(OnUpdateSessionCookiePath)
 {
-	if (!php_session_cookie_attr_is_valid(entry, new_value, stage, SESSION_FORBIDDEN_COOKIE_PATH_CHARS, SESSION_FORBIDDEN_COOKIE_PATH_CHARS_FOR_ERROR_MSG)) {
+	if (!php_session_cookie_attr_is_valid(ZSTR_VAL(entry->name), new_value, stage, SESSION_FORBIDDEN_COOKIE_PATH_CHARS, SESSION_FORBIDDEN_COOKIE_PATH_CHARS_FOR_ERROR_MSG)) {
 		return FAILURE;
 	}
 
@@ -819,11 +837,22 @@ static PHP_INI_MH(OnUpdateSessionCookiePath)
 
 static PHP_INI_MH(OnUpdateSessionCookieDomain)
 {
-	if (!php_session_cookie_attr_is_valid(entry, new_value, stage, SESSION_FORBIDDEN_COOKIE_DOMAIN_CHARS, SESSION_FORBIDDEN_COOKIE_DOMAIN_CHARS_FOR_ERROR_MSG)) {
+	if (!php_session_cookie_attr_is_valid(ZSTR_VAL(entry->name), new_value, stage, SESSION_FORBIDDEN_COOKIE_DOMAIN_CHARS, SESSION_FORBIDDEN_COOKIE_DOMAIN_CHARS_FOR_ERROR_MSG)) {
 		return FAILURE;
 	}
 
 	return OnUpdateSessionStr(entry, new_value, mh_arg1, mh_arg2, mh_arg3, stage);
+}
+
+static bool php_session_cookie_samesite_is_valid(zend_string *new_value)
+{
+	if (new_value && ZSTR_LEN(new_value) > 0 && !php_is_valid_samesite_value(new_value)) {
+		php_error_docref(NULL, E_WARNING,
+			"session.cookie_samesite must be \"Strict\", \"Lax\", \"None\", or \"\"");
+		return false;
+	}
+
+	return true;
 }
 
 static PHP_INI_MH(OnUpdateSessionSameSite)
@@ -832,9 +861,7 @@ static PHP_INI_MH(OnUpdateSessionSameSite)
 	SESSION_CHECK_ACTIVE_STATE;
 	SESSION_CHECK_OUTPUT_STATE;
 
-	if (new_value && ZSTR_LEN(new_value) > 0 && !php_is_valid_samesite_value(new_value)) {
-		php_error_docref(NULL, E_WARNING,
-			"session.cookie_samesite must be \"Strict\", \"Lax\", \"None\", or \"\"");
+	if (!php_session_cookie_samesite_is_valid(new_value)) {
 		return FAILURE;
 	}
 
@@ -1912,6 +1939,14 @@ static bool php_session_reset(void)
    * Userspace exported functions *
    ******************************** */
 
+static bool php_session_ini_is_user_modifiable(const char *name, size_t name_len)
+{
+	zend_ini_entry *entry = zend_hash_str_find_ptr(EG(ini_directives), name, name_len);
+	return entry && (entry->modifiable & PHP_INI_USER);
+}
+
+#define SESSION_INI_IS_USER_MODIFIABLE(name) php_session_ini_is_user_modifiable(name, sizeof(name) - 1)
+
 PHP_FUNCTION(session_set_cookie_params)
 {
 	HashTable *options_ht;
@@ -1972,13 +2007,25 @@ PHP_FUNCTION(session_set_cookie_params)
 			if (key) {
 				ZVAL_DEREF(value);
 				if (zend_string_equals_literal_ci(key, "lifetime")) {
-					lifetime = zval_get_string(value);
+					zend_string *new_lifetime = zval_get_string(value);
+					if (lifetime) {
+						zend_string_release(lifetime);
+					}
+					lifetime = new_lifetime;
 					found++;
 				} else if (zend_string_equals_literal_ci(key, "path")) {
-					path = zval_get_string(value);
+					zend_string *new_path = zval_get_string(value);
+					if (path) {
+						zend_string_release(path);
+					}
+					path = new_path;
 					found++;
 				} else if (zend_string_equals_literal_ci(key, "domain")) {
-					domain = zval_get_string(value);
+					zend_string *new_domain = zval_get_string(value);
+					if (domain) {
+						zend_string_release(domain);
+					}
+					domain = new_domain;
 					found++;
 				} else if (zend_string_equals_literal_ci(key, "secure")) {
 					secure = zend_is_true(value);
@@ -1993,7 +2040,11 @@ PHP_FUNCTION(session_set_cookie_params)
 					httponly_null = false;
 					found++;
 				} else if (zend_string_equals_literal_ci(key, "samesite")) {
-					samesite = zval_get_string(value);
+					zend_string *new_samesite = zval_get_string(value);
+					if (samesite) {
+						zend_string_release(samesite);
+					}
+					samesite = new_samesite;
 					found++;
 				} else {
 					php_error_docref(NULL, E_WARNING, "Argument #1 ($lifetime_or_options) contains an unrecognized key \"%pS\"", key);
@@ -2014,6 +2065,45 @@ PHP_FUNCTION(session_set_cookie_params)
 	/* Exception during string conversion */
 	if (EG(exception)) {
 		goto cleanup;
+	}
+
+	if (PS(rfc1867_enabled)) {
+		zend_throw_error(NULL, "Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On");
+		goto cleanup;
+	}
+
+	if ((lifetime && !php_session_cookie_lifetime_is_valid(lifetime))
+		|| (path && (!php_session_cookie_attr_is_valid("session.cookie_path", path, PHP_INI_STAGE_RUNTIME, SESSION_FORBIDDEN_COOKIE_PATH_CHARS, SESSION_FORBIDDEN_COOKIE_PATH_CHARS_FOR_ERROR_MSG)
+			|| !php_session_string_has_no_nul_byte("session.cookie_path", path, PHP_INI_STAGE_RUNTIME)))
+		|| (domain && (!php_session_cookie_attr_is_valid("session.cookie_domain", domain, PHP_INI_STAGE_RUNTIME, SESSION_FORBIDDEN_COOKIE_DOMAIN_CHARS, SESSION_FORBIDDEN_COOKIE_DOMAIN_CHARS_FOR_ERROR_MSG)
+			|| !php_session_string_has_no_nul_byte("session.cookie_domain", domain, PHP_INI_STAGE_RUNTIME)))
+		|| !php_session_cookie_samesite_is_valid(samesite)) {
+		if (!EG(exception)) {
+			RETVAL_FALSE;
+		}
+		goto cleanup;
+	}
+
+	if ((lifetime && !SESSION_INI_IS_USER_MODIFIABLE("session.cookie_lifetime"))
+		|| (path && !SESSION_INI_IS_USER_MODIFIABLE("session.cookie_path"))
+		|| (domain && !SESSION_INI_IS_USER_MODIFIABLE("session.cookie_domain"))
+		|| (!secure_null && !SESSION_INI_IS_USER_MODIFIABLE("session.cookie_secure"))
+		|| (!partitioned_null && !SESSION_INI_IS_USER_MODIFIABLE("session.cookie_partitioned"))
+		|| (!httponly_null && !SESSION_INI_IS_USER_MODIFIABLE("session.cookie_httponly"))
+		|| (samesite && !SESSION_INI_IS_USER_MODIFIABLE("session.cookie_samesite"))) {
+		RETVAL_FALSE;
+		goto cleanup;
+	}
+
+	if (lifetime) {
+		zend_string *lifetime_name = ZSTR_INIT_LITERAL("session.cookie_lifetime", false);
+		zend_long parsed_lifetime = zend_ini_parse_quantity_warn(lifetime, lifetime_name);
+		zend_string_release_ex(lifetime_name, false);
+		if (EG(exception)) {
+			goto cleanup;
+		}
+		zend_string_release(lifetime);
+		lifetime = zend_long_to_str(parsed_lifetime);
 	}
 
 	if (lifetime) {
