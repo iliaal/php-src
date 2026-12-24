@@ -730,8 +730,8 @@ static int php_handler(request_rec *r)
 	apr_bucket *bucket;
 	apr_status_t rv;
 	request_rec * volatile parent_req = NULL;
-	zval *vm_stack_top;
-	zend_execute_data *current_execute_data;
+	zend_bailout_snapshot snapshot;
+	bool output_active = false;
 #ifdef ZTS
 	/* initial resource fetch */
 	(void)ts_resource(0);
@@ -821,8 +821,10 @@ static int php_handler(request_rec *r)
 if (ctx == NULL) {
 	EG(bailout) = NULL;
 }
-vm_stack_top = EG(vm_stack_top);
-current_execute_data = EG(current_execute_data);
+if (parent_req) {
+	zend_bailout_snapshot_capture(&snapshot);
+	output_active = php_output_get_status() & PHP_OUTPUT_ACTIVE;
+}
 zend_try {
 
 	if (ctx == NULL) {
@@ -878,14 +880,18 @@ zend_try {
 	}
 
 } zend_catch {
-	if (parent_req && EG(vm_stack_top) != vm_stack_top) {
+	if (parent_req && (!zend_bailout_snapshot_can_resume(&snapshot)
+			|| (output_active && EG(delayed_oom).state != snapshot.delayed_oom_state)
+			|| ((PG(connection_status) & PHP_CONNECTION_ABORTED) && !PG(ignore_user_abort)))) {
 		/* The request cannot continue after a bailout in a running include. */
 		ctx->bailout = true;
-	} else if (parent_req) {
-		/* The including script continues, so restore what the bailout has reset. */
-		EG(current_execute_data) = current_execute_data;
 	}
 } zend_end_try();
+if (parent_req && !ctx->bailout
+		&& ((output_active && EG(delayed_oom).state != snapshot.delayed_oom_state)
+			|| !zend_bailout_snapshot_restore(&snapshot))) {
+	ctx->bailout = true;
+}
 
 	if (!parent_req) {
 		php_apache_request_dtor(r);

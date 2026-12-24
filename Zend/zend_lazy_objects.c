@@ -324,6 +324,7 @@ ZEND_API zend_object *zend_object_make_lazy(zend_object *obj,
 		}
 
 		GC_DEL_FLAGS(obj, IS_OBJ_DESTRUCTOR_CALLED);
+		OBJ_EXTRA_FLAGS(obj) &= ~IS_OBJ_DESTRUCTOR_SUPPRESSED;
 
 		/* unset() dynamic properties. Do not NULL out obj->properties, as this
 		 * would be unexpected. */
@@ -763,7 +764,7 @@ zend_object *zend_lazy_object_clone(zend_object *old_obj)
 	*new_info = *info;
 	new_info->u.instance = zend_objects_clone_obj(info->u.instance);
 
-	OBJ_EXTRA_FLAGS(new_proxy) = OBJ_EXTRA_FLAGS(old_obj);
+	OBJ_EXTRA_FLAGS(new_proxy) = OBJ_EXTRA_FLAGS(old_obj) & ~IS_OBJ_DESTRUCTOR_SUPPRESSED;
 	zend_lazy_object_set_info(new_proxy, new_info);
 
 	return new_proxy;

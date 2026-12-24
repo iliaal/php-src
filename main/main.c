@@ -2020,7 +2020,7 @@ void php_request_shutdown(void *dummy)
 	zend_interned_strings_deactivate();
 	clear_last_error();
 	zend_try {
-		shutdown_memory_manager(CG(unclean_shutdown) || !report_memleaks, 0);
+		shutdown_memory_manager(CG(unclean_shutdown) || (EG(flags) & EG_FLAGS_BAILOUT_LEAKS) || !report_memleaks, 0);
 	} zend_end_try();
 	EG(delayed_oom).state = ZEND_OOM_STATE_NONE;
 

@@ -3514,7 +3514,7 @@ static zend_class_entry *zend_lazy_class_load(zend_class_entry *pce)
 		} while (0)
 #endif
 
-ZEND_API zend_class_entry *zend_do_link_class(zend_class_entry *ce, zend_string *lc_parent_name, zend_string *key) /* {{{ */
+static zend_class_entry *zend_do_link_class_ex(zend_class_entry *ce, zend_string *lc_parent_name, zend_string *key)
 {
 	/* Load parent/interface dependencies first, so we can still gracefully abort linking
 	 * with an exception and remove the class from the class table. This is only possible
@@ -3798,6 +3798,19 @@ ZEND_API zend_class_entry *zend_do_link_class(zend_class_entry *ce, zend_string 
 }
 /* }}} */
 
+ZEND_API zend_class_entry *zend_do_link_class(zend_class_entry *ce, zend_string *lc_parent_name, zend_string *key)
+{
+	bool orig_in_linking = EG(flags) & EG_FLAGS_IN_LINKING;
+	zend_class_entry *ret;
+
+	EG(flags) |= EG_FLAGS_IN_LINKING;
+	ret = zend_do_link_class_ex(ce, lc_parent_name, key);
+	if (!orig_in_linking) {
+		EG(flags) &= ~EG_FLAGS_IN_LINKING;
+	}
+	return ret;
+}
+
 /* Check whether early binding is prevented due to unresolved types in inheritance checks. */
 static inheritance_status zend_can_early_bind(zend_class_entry *ce, zend_class_entry *parent_ce) /* {{{ */
 {
@@ -3890,7 +3903,7 @@ static zend_always_inline bool register_early_bound_ce(zval *delayed_early_bindi
 	return false;
 }
 
-ZEND_API zend_class_entry *zend_try_early_bind(zend_class_entry *ce, zend_class_entry *parent_ce, zend_string *lcname, zval *delayed_early_binding) /* {{{ */
+static zend_class_entry *zend_try_early_bind_ex(zend_class_entry *ce, zend_class_entry *parent_ce, zend_string *lcname, zval *delayed_early_binding)
 {
 	inheritance_status status;
 	zend_class_entry *proto = NULL;
@@ -4003,3 +4016,15 @@ ZEND_API zend_class_entry *zend_try_early_bind(zend_class_entry *ce, zend_class_
 	return NULL;
 }
 /* }}} */
+ZEND_API zend_class_entry *zend_try_early_bind(zend_class_entry *ce, zend_class_entry *parent_ce, zend_string *lcname, zval *delayed_early_binding)
+{
+	bool orig_in_linking = EG(flags) & EG_FLAGS_IN_LINKING;
+	zend_class_entry *ret;
+
+	EG(flags) |= EG_FLAGS_IN_LINKING;
+	ret = zend_try_early_bind_ex(ce, parent_ce, lcname, delayed_early_binding);
+	if (!orig_in_linking) {
+		EG(flags) &= ~EG_FLAGS_IN_LINKING;
+	}
+	return ret;
+}

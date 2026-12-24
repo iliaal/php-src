@@ -199,6 +199,9 @@ PHP                                                                        NEWS
     op_array is destroyed). (Pawel Wankiewicz)
 
 - SAPI:
+  . Fixed Apache virtual() and SSI includes leaving GC protected and
+    destructors suppressed after the included script hit a compile fatal or
+    the memory limit. (Ilia Alshanetsky)
   . Fixed bug GH-23424 (LiteSpeed reported failed writes as successful).
     (Lazizbek Ergashev, Ilia Alshanetsky)
 
