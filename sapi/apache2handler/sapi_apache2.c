@@ -808,6 +808,11 @@ static int php_handler(request_rec *r)
 		PHPAP_INI_OFF;
 		return HTTP_FORBIDDEN;
 	}
+	if (r->finfo.filetype != APR_REG) {
+		php_apache_sapi_log_message_ex("attempt to invoke non-regular file '%s' as script", r);
+		PHPAP_INI_OFF;
+		return HTTP_FORBIDDEN;
+	}
 
 	/* Setup the CGI variables if this is the main request */
 	if (r->main == NULL ||
