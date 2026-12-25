@@ -429,7 +429,18 @@ PS_OPEN_FUNC(files)
 	data->fd = -1;
 	data->dirdepth = dirdepth;
 	data->filemode = filemode;
-	data->basedir = zend_string_init(used_save_path, strlen(used_save_path), /* persistent */ false);
+	const char *basedir = used_save_path;
+	char *expanded = NULL;
+	if (!IS_ABSOLUTE_PATH(used_save_path, strlen(used_save_path))) {
+		expanded = expand_filepath_with_mode(used_save_path, NULL, NULL, 0, CWD_FILEPATH);
+		if (expanded) {
+			basedir = expanded;
+		}
+	}
+	data->basedir = zend_string_init(basedir, strlen(basedir), false);
+	if (expanded) {
+		efree(expanded);
+	}
 
 	if (PS_GET_MOD_DATA()) {
 		ps_close_files(mod_data);
