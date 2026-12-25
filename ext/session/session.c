@@ -589,16 +589,41 @@ static void php_session_save_current_state(bool write)
 	}
 }
 
-static void php_session_normalize_vars(void)
+static void php_session_finish_decode(HashTable *decoded, php_unserialize_data_t *var_hash, zend_string *id)
 {
-	IF_SESSION_VARS() {
-		PS_ENCODE_LOOP(
-			if (Z_TYPE_P(struc) == IS_PTR) {
-				zval *zv = (zval *)Z_PTR_P(struc);
-				ZVAL_COPY_VALUE(struc, zv);
-				ZVAL_UNDEF(zv);
-			}
-		);
+	ZEND_HASH_FOREACH_VAL(decoded, zval *val) {
+		if (Z_TYPE_P(val) == IS_PTR) {
+			zval *zv = (zval *) Z_PTR_P(val);
+			ZVAL_COPY(val, zv);
+		}
+	} ZEND_HASH_FOREACH_END();
+
+	if (PS(session_status) == php_session_active && PS(id) && id && zend_string_equals(PS(id), id)) IF_SESSION_VARS() {
+		if (zend_hash_num_elements(decoded) > 0) {
+			zval *sess_var = Z_REFVAL(PS(http_session_vars));
+			SEPARATE_ARRAY(sess_var);
+			ZEND_HASH_FOREACH_STR_KEY_VAL(decoded, zend_string *key, zval *val) {
+				zval *existing = zend_hash_find(Z_ARRVAL_P(sess_var), key);
+				zval overwritten;
+				if (existing) {
+					ZVAL_COPY_VALUE(&overwritten, existing);
+					ZVAL_UNDEF(existing);
+				} else {
+					ZVAL_UNDEF(&overwritten);
+				}
+				zend_hash_update(Z_ARRVAL_P(sess_var), key, val);
+				ZVAL_COPY_VALUE(val, &overwritten);
+			} ZEND_HASH_FOREACH_END();
+		}
+	}
+	ZEND_HASH_FOREACH_VAL(decoded, zval *val) {
+		var_push_dtor(var_hash, val);
+	} ZEND_HASH_FOREACH_END();
+	PHP_VAR_UNSERIALIZE_DESTROY(*var_hash);
+	zend_hash_destroy(decoded);
+	FREE_HASHTABLE(decoded);
+	if (id) {
+		zend_string_release_ex(id, false);
 	}
 }
 
@@ -1154,14 +1179,18 @@ PS_SERIALIZER_DECODE_FUNC(php_binary)
 {
 	const char *endptr = val + vallen;
 	php_unserialize_data_t var_hash;
+	HashTable *decoded;
 
 	php_session_unserialize_init(&var_hash);
+	ALLOC_HASHTABLE(decoded);
+	zend_hash_init(decoded, 0, NULL, ZVAL_PTR_DTOR, false);
+	zend_string *id = PS(id) ? zend_string_copy(PS(id)) : NULL;
 
 	for (const char *p = val; p < endptr; ) {
 		size_t namelen = ((unsigned char)(*p)) & (~PS_BIN_UNDEF);
 
 		if (namelen > PS_BIN_MAX || (p + namelen) >= endptr) {
-			PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
+			php_session_finish_decode(decoded, &var_hash, id);
 			return FAILURE;
 		}
 
@@ -1172,18 +1201,16 @@ PS_SERIALIZER_DECODE_FUNC(php_binary)
 		if (php_var_unserialize(current, (const unsigned char **) &p, (const unsigned char *) endptr, &var_hash)) {
 			zval rv;
 			ZVAL_PTR(&rv, current);
-			php_set_session_var(name, &rv, &var_hash);
+			zend_hash_update(decoded, name, &rv);
 		} else {
 			zend_string_release_ex(name, false);
-			php_session_normalize_vars();
-			PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
+			php_session_finish_decode(decoded, &var_hash, id);
 			return FAILURE;
 		}
 		zend_string_release_ex(name, false);
 	}
 
-	php_session_normalize_vars();
-	PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
+	php_session_finish_decode(decoded, &var_hash, id);
 
 	return SUCCESS;
 }
@@ -1228,9 +1255,13 @@ PS_SERIALIZER_DECODE_FUNC(php)
 	zend_string *name;
 	zend_result retval = SUCCESS;
 	php_unserialize_data_t var_hash;
+	HashTable *decoded;
 	zval *current, rv;
 
 	php_session_unserialize_init(&var_hash);
+	ALLOC_HASHTABLE(decoded);
+	zend_hash_init(decoded, 0, NULL, ZVAL_PTR_DTOR, false);
+	zend_string *id = PS(id) ? zend_string_copy(PS(id)) : NULL;
 
 	p = val;
 
@@ -1250,7 +1281,7 @@ PS_SERIALIZER_DECODE_FUNC(php)
 		current = var_tmp_var(&var_hash);
 		if (php_var_unserialize(current, (const unsigned char **)&q, (const unsigned char *)endptr, &var_hash)) {
 			ZVAL_PTR(&rv, current);
-			php_set_session_var(name, &rv, &var_hash);
+			zend_hash_update(decoded, name, &rv);
 		} else {
 			zend_string_release_ex(name, false);
 			retval = FAILURE;
@@ -1261,9 +1292,7 @@ PS_SERIALIZER_DECODE_FUNC(php)
 	}
 
 break_outer_loop:
-	php_session_normalize_vars();
-
-	PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
+	php_session_finish_decode(decoded, &var_hash, id);
 
 	return retval;
 }
