@@ -165,6 +165,8 @@ PHP                                                                        NEWS
   . Fixed bind PHP booleans to columns that are not BOOLEAN. (mariuz)
 
 - PDO_ODBC:
+  . Fixed a use-after-free when an output parameter was rebound before the
+    remaining rowsets were read. (Ilia Alshanetsky)
   . Fixed bug GH-26180 (SQLGetCursorName() length is not clamped before
     ZVAL_STRINGL() (out-of-bounds stack read)) (Calvin Buckley)
 
