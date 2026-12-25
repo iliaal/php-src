@@ -210,6 +210,14 @@ static void ps_files_open(ps_files *data, /* const */ zend_string *key)
 				ret = flock(data->fd, LOCK_EX);
 			} while (ret == -1 && errno == EINTR);
 
+			if (ret == -1) {
+				int saved_errno = errno;
+				close(data->fd);
+				data->fd = -1;
+				php_error_docref(NULL, E_WARNING, "Failed to lock session data file '%s': %s (%d)", buf, strerror(saved_errno), saved_errno);
+				return;
+			}
+
 #ifdef F_SETFD
 # ifndef FD_CLOEXEC
 #  define FD_CLOEXEC 1
