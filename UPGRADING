@@ -189,6 +189,13 @@ PHP 8.7 UPGRADE NOTES
 3. Changes in SAPI modules
 ========================================
 
+- FastCGI:
+  . FPM and php-cgi now drain a finished, non-keepalive connection for at
+    most five seconds before closing it. The drain previously ran until
+    the peer closed, however long that took, so a front end that keeps
+    sending unread request data well after the response may now see the
+    connection reset instead.
+
 ========================================
 4. Deprecated Functionality
 ========================================

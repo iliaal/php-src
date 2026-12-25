@@ -25,6 +25,8 @@
 #define MAXFQDNLEN 255
 #endif
 
+#define FCGI_POLL_TIMEOUT 5000
+
 #ifdef _WIN32
 
 #include <windows.h>
@@ -1247,6 +1249,41 @@ int fcgi_read(fcgi_request *req, char *str, int len)
 	return n;
 }
 
+static void fcgi_drain_connection(fcgi_request *req)
+{
+	char buf[1024 * 8];
+	zend_hrtime_t deadline = zend_hrtime() + (zend_hrtime_t) FCGI_POLL_TIMEOUT * 1000000;
+
+	shutdown(req->fd, SHUT_WR);
+	php_set_sock_blocking(req->fd, false);
+	while (1) {
+		zend_hrtime_t now = zend_hrtime();
+		int ret;
+
+		if (!now || now >= deadline) {
+			break;
+		}
+		errno = 0;
+		ret = php_pollfd_for_ms(req->fd, POLLIN, (int) ((deadline - now + 999999) / 1000000));
+		if (ret < 0 && errno == EINTR && !in_shutdown) {
+			continue;
+		} else if (ret <= 0) {
+			break;
+		}
+		ret = recv(req->fd, buf, sizeof(buf), 0);
+		if (ret < 0) {
+			int err = php_socket_errno();
+
+			if ((err == EINTR && !in_shutdown) || PHP_IS_TRANSIENT_ERROR(err)) {
+				continue;
+			}
+			break;
+		} else if (ret == 0) {
+			break;
+		}
+	}
+}
+
 void fcgi_close(fcgi_request *req, int force, int destroy)
 {
 	if (destroy && req->has_env) {
@@ -1271,21 +1308,13 @@ void fcgi_close(fcgi_request *req, int force, int destroy)
 			DisconnectNamedPipe(pipe);
 		} else {
 			if (!force) {
-				char buf[8];
-
-				shutdown(req->fd, 1);
-				/* read any remaining data, it may be omitted */
-				while (recv(req->fd, buf, sizeof(buf), 0) > 0) {}
+				fcgi_drain_connection(req);
 			}
 			closesocket(req->fd);
 		}
 #else
 		if (!force) {
-			char buf[8];
-
-			shutdown(req->fd, SHUT_WR);
-			/* read any remaining data, it may be omitted */
-			while (recv(req->fd, buf, sizeof(buf), 0) > 0) {}
+			fcgi_drain_connection(req);
 		}
 		close(req->fd);
 #endif
@@ -1427,7 +1456,7 @@ int fcgi_accept_request(fcgi_request *req)
 
 					do {
 						errno = 0;
-						ret = php_pollfd_for_ms(req->fd, POLLIN, 5000);
+						ret = php_pollfd_for_ms(req->fd, POLLIN, FCGI_POLL_TIMEOUT);
 					} while (ret < 0 && errno == EINTR);
 					if (ret & POLLIN) {
 						break;
