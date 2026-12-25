@@ -646,7 +646,12 @@ int fcgi_listen(const char *path, int backlog)
 #endif
 
 	if ((s = strchr(path, ':'))) {
-		port = atoi(s+1);
+		char *end;
+
+		port = ZEND_STRTOL(s+1, &end, 10);
+		if (port != 0 && end != s+1 && *end != '\0') {
+			return -1;
+		}
 		if (port != 0 && (s-path) < MAXPATHLEN) {
 			strncpy(host, path, s-path);
 			host[s-path] = '\0';
@@ -667,7 +672,7 @@ int fcgi_listen(const char *path, int backlog)
 		sa.sa_inet.sin_port = htons(port);
 		sock_len = sizeof(sa.sa_inet);
 
-		if (!*host || !strncmp(host, "*", sizeof("*")-1)) {
+		if (!*host || !strcmp(host, "*")) {
 			sa.sa_inet.sin_addr.s_addr = htonl(INADDR_ANY);
 		} else {
 			if (!inet_pton(AF_INET, host, &sa.sa_inet.sin_addr)) {
@@ -749,47 +754,7 @@ int fcgi_listen(const char *path, int backlog)
 	if (!tcp) {
 		chmod(path, 0777);
 	} else {
-		char *ip = getenv("FCGI_WEB_SERVER_ADDRS");
-		char *cur, *end;
-		int n;
-
-		if (ip) {
-			ip = strdup(ip);
-			cur = ip;
-			n = 0;
-			while (*cur) {
-				if (*cur == ',') n++;
-				cur++;
-			}
-			allowed_clients = malloc(sizeof(sa_t) * (n+2));
-			n = 0;
-			cur = ip;
-			while (cur) {
-				end = strchr(cur, ',');
-				if (end) {
-					*end = 0;
-					end++;
-				}
-				if (inet_pton(AF_INET, cur, &allowed_clients[n].sa_inet.sin_addr)>0) {
-					allowed_clients[n].sa.sa_family = AF_INET;
-					n++;
-#ifdef HAVE_IPV6
-				} else if (inet_pton(AF_INET6, cur, &allowed_clients[n].sa_inet6.sin6_addr)>0) {
-					allowed_clients[n].sa.sa_family = AF_INET6;
-					n++;
-#endif
-				} else {
-					fcgi_log(FCGI_ERROR, "Wrong IP address '%s' in listen.allowed_clients", cur);
-				}
-				cur = end;
-			}
-			allowed_clients[n].sa.sa_family = 0;
-			free(ip);
-			if (!n) {
-				fcgi_log(FCGI_ERROR, "There are no allowed addresses");
-				/* don't clear allowed_clients as it will create an "open for all" security issue */
-			}
-		}
+		fcgi_set_allowed_clients(getenv("FCGI_WEB_SERVER_ADDRS"));
 	}
 
 	if (!is_initialized) {
@@ -829,6 +794,17 @@ void fcgi_set_allowed_clients(char *ip)
 			if (end) {
 				*end = 0;
 				end++;
+			}
+			while (isspace((unsigned char) *cur)) {
+				cur++;
+			}
+			char *tail = cur + strlen(cur);
+			while (tail > cur && isspace((unsigned char) tail[-1])) {
+				*--tail = '\0';
+			}
+			if (!*cur) {
+				cur = end;
+				continue;
 			}
 			if (inet_pton(AF_INET, cur, &allowed_clients[n].sa_inet.sin_addr)>0) {
 				allowed_clients[n].sa.sa_family = AF_INET;
