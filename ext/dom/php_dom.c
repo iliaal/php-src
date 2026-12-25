@@ -449,12 +449,15 @@ zval *dom_write_property(zend_object *object, zend_string *name, zval *value, vo
 		ZEND_ASSERT(prop && ZEND_TYPE_IS_SET(prop->type));
 		zval tmp;
 		ZVAL_COPY(&tmp, value);
+		GC_ADDREF(object);
 		if (!zend_verify_property_type(prop, &tmp, ZEND_CALL_USES_STRICT_TYPES(EG(current_execute_data)))) {
 			zval_ptr_dtor(&tmp);
+			OBJ_RELEASE(object);
 			return &EG(error_zval);
 		}
 		hnd->write_func(obj, &tmp);
 		zval_ptr_dtor(&tmp);
+		OBJ_RELEASE(object);
 
 		return value;
 	}
