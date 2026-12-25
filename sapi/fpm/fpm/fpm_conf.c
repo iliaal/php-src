@@ -1622,6 +1622,9 @@ int fpm_conf_load_ini_file(char *filename) /* {{{ */
 	int fd, n;
 	int nb_read = 1;
 	char c = '*';
+	struct fpm_worker_pool_s *saved_wp = current_wp;
+	char *saved_filename = ini_filename;
+	int saved_lineno = ini_lineno;
 
 	int ret = 1;
 
@@ -1652,10 +1655,8 @@ int fpm_conf_load_ini_file(char *filename) /* {{{ */
 				bufsize += 1024;
 				newbuf = (char*) realloc(buf, sizeof(char) * (bufsize + 2));
 				if (newbuf == NULL) {
-					ini_recursion--;
-					close(fd);
-					free(buf);
-					return -1;
+					ret = -1;
+					goto out;
 				}
 				buf = newbuf;
 			}
@@ -1675,10 +1676,8 @@ int fpm_conf_load_ini_file(char *filename) /* {{{ */
 				free(ini_include);
 				ini_include = NULL;
 			}
-			ini_recursion--;
-			close(fd);
-			free(buf);
-			return -1;
+			ret = -1;
+			goto out;
 		}
 		if (ini_include) {
 			char *tmp = ini_include;
@@ -1687,18 +1686,19 @@ int fpm_conf_load_ini_file(char *filename) /* {{{ */
 			fpm_conf_ini_parser_include(tmp, &error);
 			if (error) {
 				free(tmp);
-				ini_recursion--;
-				close(fd);
-				free(buf);
-				return -1;
+				ret = -1;
+				goto out;
 			}
 			free(tmp);
 		}
 	}
+out:
 	free(buf);
-
 	ini_recursion--;
 	close(fd);
+	current_wp = saved_wp;
+	ini_filename = saved_filename;
+	ini_lineno = saved_lineno;
 	return ret;
 }
 /* }}} */
