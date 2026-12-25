@@ -1301,7 +1301,7 @@ PHP_METHOD(ArrayObject, unserialize)
 	size_t buf_len;
 	const unsigned char *p, *s;
 	php_unserialize_data_t var_hash;
-	zval *members, *zflags, *array;
+	zval *members, *zflags, *array = NULL;
 	zend_long flags;
 
 	if (zend_parse_parameters(ZEND_NUM_ARGS(), "s", &buf, &buf_len) == FAILURE) {
@@ -1343,13 +1343,7 @@ PHP_METHOD(ArrayObject, unserialize)
 	}
 	++p;
 
-	if (flags & SPL_ARRAY_IS_SELF) {
-		/* If IS_SELF is used, the flags are not followed by an array/object */
-		intern->ar_flags &= ~SPL_ARRAY_CLONE_MASK;
-		intern->ar_flags |= flags & SPL_ARRAY_CLONE_MASK;
-		zval_ptr_dtor(&intern->array);
-		ZVAL_UNDEF(&intern->array);
-	} else {
+	if (!(flags & SPL_ARRAY_IS_SELF)) {
 		if (*p!='a' && *p!='O' && *p!='C' && *p!='r') {
 			goto outexcept;
 		}
@@ -1358,18 +1352,6 @@ PHP_METHOD(ArrayObject, unserialize)
 		if (!php_var_unserialize(array, &p, s + buf_len, &var_hash)
 				|| (Z_TYPE_P(array) != IS_ARRAY && Z_TYPE_P(array) != IS_OBJECT)) {
 			goto outexcept;
-		}
-
-		intern->ar_flags &= ~SPL_ARRAY_CLONE_MASK;
-		intern->ar_flags |= flags & SPL_ARRAY_CLONE_MASK;
-
-		if (Z_TYPE_P(array) == IS_ARRAY) {
-			zval_ptr_dtor(&intern->array);
-			ZVAL_COPY_VALUE(&intern->array, array);
-			ZVAL_NULL(array);
-			SEPARATE_ARRAY(&intern->array);
-		} else {
-			spl_array_set_array(object, intern, array, 0L, true);
 		}
 
 		if (*p != ';') {
@@ -1389,6 +1371,45 @@ PHP_METHOD(ArrayObject, unserialize)
 		goto outexcept;
 	}
 
+	if (p != s + buf_len) {
+		goto outexcept;
+	}
+
+	if (array) {
+		ZVAL_DEREF(array);
+		if (Z_TYPE_P(array) != IS_ARRAY && Z_TYPE_P(array) != IS_OBJECT) {
+			goto outexcept;
+		}
+	}
+	if (intern->nApplyCount > 0) {
+		PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
+		zend_throw_error(NULL, "Modification of ArrayObject during sorting is prohibited");
+		RETURN_THROWS();
+	}
+	{
+		zend_long old_flags = intern->ar_flags;
+		zval garbage;
+		ZVAL_UNDEF(&garbage);
+		intern->ar_flags &= ~SPL_ARRAY_CLONE_MASK;
+		intern->ar_flags |= flags & SPL_ARRAY_CLONE_MASK;
+		if (flags & SPL_ARRAY_IS_SELF) {
+			ZVAL_COPY_VALUE(&garbage, &intern->array);
+			ZVAL_UNDEF(&intern->array);
+		} else if (Z_TYPE_P(array) == IS_ARRAY) {
+			ZVAL_COPY_VALUE(&garbage, &intern->array);
+			ZVAL_COPY(&intern->array, array);
+			SEPARATE_ARRAY(&intern->array);
+		} else {
+			spl_array_set_array(object, intern, array, 0L, true);
+			if (EG(exception)) {
+				intern->ar_flags = old_flags;
+				PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
+				RETURN_THROWS();
+			}
+		}
+		zval_ptr_dtor(&garbage);
+	}
+
 	/* copy members */
 	object_properties_load(&intern->std, Z_ARRVAL_P(members));
 
@@ -1398,7 +1419,9 @@ PHP_METHOD(ArrayObject, unserialize)
 
 outexcept:
 	PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
-	zend_throw_exception_ex(spl_ce_UnexpectedValueException, 0, "Error at offset " ZEND_LONG_FMT " of %zd bytes", (zend_long)((char*)p - buf), buf_len);
+	if (!EG(exception)) {
+		zend_throw_exception_ex(spl_ce_UnexpectedValueException, 0, "Error at offset " ZEND_LONG_FMT " of %zd bytes", (zend_long)((char*)p - buf), buf_len);
+	}
 	RETURN_THROWS();
 
 } /* }}} */

@@ -265,6 +265,9 @@ PHP                                                                        NEWS
     for EAGAIN. (lacatoire)
 
 - SPL:
+  . Fixed ArrayObject, SplObjectStorage and SplDoublyLinkedList legacy
+    unserialize() mutating the object before rejecting malformed data, and
+    linked-list iterator flags not being validated. (Ilia Alshanetsky)
   . Fixed bug GH-23385 (SplDoublyLinkedList::serialize() use-after-free when
     __serialize() removes an element). (David Carlier)
 

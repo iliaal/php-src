@@ -984,6 +984,15 @@ PHP_METHOD(SplDoublyLinkedList, serialize)
 	RETURN_STR(smart_str_extract(&buf));
 } /* }}} */
 
+static int spl_dllist_restore_flags(spl_dllist_object *intern, zend_long flags)
+{
+	int restored = (int) (flags & SPL_DLLIST_IT_MASK);
+	if (intern->flags & SPL_DLLIST_IT_FIX) {
+		restored = (restored & SPL_DLLIST_IT_DELETE) | (intern->flags & (SPL_DLLIST_IT_FIX | SPL_DLLIST_IT_LIFO));
+	}
+	return restored;
+}
+
 /* {{{ Unserializes storage */
 PHP_METHOD(SplDoublyLinkedList, unserialize)
 {
@@ -993,19 +1002,17 @@ PHP_METHOD(SplDoublyLinkedList, unserialize)
 	size_t buf_len;
 	const unsigned char *p, *s;
 	php_unserialize_data_t var_hash;
+	spl_ptr_llist *llist = spl_ptr_llist_init();
+	int restored_flags = 0;
 
 	if (zend_parse_parameters(ZEND_NUM_ARGS(), "s", &buf, &buf_len) == FAILURE) {
+		spl_ptr_llist_destroy(llist);
 		RETURN_THROWS();
 	}
 
 	if (buf_len == 0) {
+		spl_ptr_llist_destroy(llist);
 		return;
-	}
-
-	while (intern->llist->count > 0) {
-		zval tmp;
-		spl_ptr_llist_pop(intern->llist, &tmp);
-		zval_ptr_dtor(&tmp);
 	}
 
 	s = p = (const unsigned char*)buf;
@@ -1017,7 +1024,7 @@ PHP_METHOD(SplDoublyLinkedList, unserialize)
 		goto error;
 	}
 
-	intern->flags = (int)Z_LVAL_P(flags);
+	restored_flags = spl_dllist_restore_flags(intern, Z_LVAL_P(flags));
 
 	/* elements */
 	while(*p == ':') {
@@ -1028,19 +1035,35 @@ PHP_METHOD(SplDoublyLinkedList, unserialize)
 		}
 		var_push_dtor(&var_hash, elem);
 
-		spl_ptr_llist_push(intern->llist, elem);
+		spl_ptr_llist_push(llist, elem);
 	}
 
-	if (*p != '\0') {
+	if (p != s + buf_len) {
 		goto error;
 	}
 
+	while (intern->llist->count > 0) {
+		zval tmp;
+		spl_ptr_llist_pop(intern->llist, &tmp);
+		zval_ptr_dtor(&tmp);
+	}
+	intern->llist->head = llist->head;
+	intern->llist->tail = llist->tail;
+	intern->llist->count = llist->count;
+	efree(llist);
+	SPL_LLIST_CHECK_DELREF(intern->traverse_pointer);
+	intern->traverse_pointer = NULL;
+	intern->traverse_position = 0;
+	intern->flags = restored_flags;
 	PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
 	return;
 
 error:
 	PHP_VAR_UNSERIALIZE_DESTROY(var_hash);
-	zend_throw_exception_ex(spl_ce_UnexpectedValueException, 0, "Error at offset %zd of %zd bytes", ((char*)p - buf), buf_len);
+	spl_ptr_llist_destroy(llist);
+	if (!EG(exception)) {
+		zend_throw_exception_ex(spl_ce_UnexpectedValueException, 0, "Error at offset %zd of %zd bytes", ((char*)p - buf), buf_len);
+	}
 	RETURN_THROWS();
 
 } /* }}} */
@@ -1096,7 +1119,7 @@ PHP_METHOD(SplDoublyLinkedList, __unserialize) {
 		RETURN_THROWS();
 	}
 
-	intern->flags = (int) Z_LVAL_P(flags_zv);
+	intern->flags = spl_dllist_restore_flags(intern, Z_LVAL_P(flags_zv));
 
 	ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(storage_zv), elem) {
 		spl_ptr_llist_push(intern->llist, elem);
