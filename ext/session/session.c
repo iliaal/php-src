@@ -2772,10 +2772,16 @@ PHP_FUNCTION(session_start)
 						} else {
 							zend_string *tmp_val;
 							zend_string *val = zval_get_tmp_string(value, &tmp_val);
-							if (php_session_start_set_ini(str_idx, val) == FAILURE) {
+							if (php_session_start_set_ini(str_idx, val) == FAILURE && !EG(exception)) {
 								php_error_docref(NULL, E_WARNING, "Setting option \"%s\" failed", ZSTR_VAL(str_idx));
 							}
 							zend_tmp_string_release(tmp_val);
+							if (UNEXPECTED(EG(exception))) {
+								RETURN_THROWS();
+							}
+							if (UNEXPECTED(PS(session_status) == php_session_active)) {
+								RETURN_TRUE;
+							}
 						}
 						break;
 					default:
