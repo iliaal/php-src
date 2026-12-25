@@ -261,21 +261,21 @@ static void litespeed_php_import_environment_variables(zval *array_ptr)
 /* {{{ sapi_lsapi_register_variables */
 static void sapi_lsapi_register_variables(zval *track_vars_array)
 {
-    char * php_self = "";
+    char * self = php_self;
     if ( lsapi_mode ) {
         if ( (SG(request_info).request_uri ) )
-            php_self = (SG(request_info).request_uri );
+            self = (SG(request_info).request_uri );
 
         litespeed_php_import_environment_variables(track_vars_array);
 
         LSAPI_ForeachHeader( add_variable, track_vars_array );
         LSAPI_ForeachEnv( add_variable, track_vars_array );
-        add_variable("PHP_SELF", 8, php_self, strlen( php_self ), track_vars_array );
+        add_variable("PHP_SELF", 8, self, strlen( self ), track_vars_array );
     } else {
         php_import_environment_variables(track_vars_array);
 
-        php_register_variable("PHP_SELF", php_self, track_vars_array);
-        php_register_variable("SCRIPT_NAME", php_self, track_vars_array);
+        php_register_variable("PHP_SELF", self, track_vars_array);
+        php_register_variable("SCRIPT_NAME", self, track_vars_array);
         php_register_variable("SCRIPT_FILENAME", script_filename, track_vars_array);
         php_register_variable("PATH_TRANSLATED", script_filename, track_vars_array);
         php_register_variable("DOCUMENT_ROOT", "", track_vars_array);
@@ -1260,6 +1260,7 @@ static int cli_main( int argc, char * argv[] )
             ++p;
             switch( c ) {
             case 'q':
+            case 'n':
                 break;
             case 'i':
                 if (php_request_startup() != FAILURE) {
@@ -1295,9 +1296,14 @@ static int cli_main( int argc, char * argv[] )
                 break;
             case 'h':
             case '?':
-            default:
                 cli_usage();
                 ret = 0;
+                p = argend;
+                break;
+            default:
+                cli_usage();
+                ret = 1;
+                p = argend;
                 break;
 
             }
@@ -1324,7 +1330,7 @@ static int cli_main( int argc, char * argv[] )
                             zend_syntax_highlighter_ini syntax_highlighter_ini;
 
                             php_get_highlight_struct(&syntax_highlighter_ini);
-                            highlight_file(SG(request_info).path_translated, &syntax_highlighter_ini);
+                            ret = highlight_file(SG(request_info).path_translated, &syntax_highlighter_ini) == SUCCESS ? 0 : 1;
                         } else if (source_highlight == 2) {
                             file_handle.filename = zend_string_init(*p, strlen(*p), 0);
                             file_handle.opened_path = NULL;
@@ -1347,9 +1353,11 @@ static int cli_main( int argc, char * argv[] )
                     }
                 } else {
                     fprintf(stderr, "Could not open input file: %s.\n", *p);
+                    ret = 1;
                 }
             } else {
                 cli_usage();
+                ret = 1;
             }
         }
 
