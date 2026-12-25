@@ -112,6 +112,14 @@ PHP 8.7 UPGRADE NOTES
     now emits a warning and leaves the setting unchanged. Previously such a
     value was appended to the Set-Cookie header verbatim, which let an
     application terminate one attribute and append further ones.
+  . session_start() now returns false without starting a session or changing
+    any setting when an option names one of PHP's own session settings
+    with a value the setting rejects, or a setting that cannot be changed at runtime such as
+    session.upload_progress.enabled. Previously the function warned and
+    started the session on the previous configuration, keeping any options
+    that appeared earlier in the array. An unknown option key still only warns
+    and does not prevent the session from starting, and an already active
+    session is still ignored with a notice before any option is looked at.
 
 - Standard:
   . ini_get_all() now matches extension names case-insensitively using ASCII
