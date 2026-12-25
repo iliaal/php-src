@@ -238,6 +238,11 @@ PHP                                                                        NEWS
   . Fixed a heap over-read in the interactive shell prompt when cli.prompt is
     set to an empty string. (Ilia Alshanetsky)
 
+- SAPI:
+  . FPM and php-cgi now validate FastCGI record framing and consume
+    record padding, so malformed records no longer run a script or
+    contribute to its request body. (Ilia Alshanetsky)
+
 - Session:
   . Fixed php_serialize session data with a non-array top-level value being
     accepted as $_SESSION. (jorgsowa)

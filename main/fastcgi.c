@@ -1022,13 +1022,37 @@ static int fcgi_get_params(fcgi_request *req, unsigned char *p, unsigned char *e
 	return 1;
 }
 
+static int fcgi_read_header(fcgi_request *req, fcgi_header *hdr, int *len, int *padding)
+{
+	if (safe_read(req, hdr, sizeof(fcgi_header)) != sizeof(fcgi_header) ||
+	    hdr->version != FCGI_VERSION_1) {
+		return 0;
+	}
+
+	*len = (hdr->contentLengthB1 << 8) | hdr->contentLengthB0;
+	*padding = hdr->paddingLength;
+	return 1;
+}
+
+static int fcgi_request_id(fcgi_header *hdr)
+{
+	return (hdr->requestIdB1 << 8) + hdr->requestIdB0;
+}
+
+static int fcgi_consume_padding(fcgi_request *req, int padding)
+{
+	unsigned char buf[255];
+
+	return !padding || safe_read(req, buf, padding) == padding;
+}
+
 static int fcgi_read_request(fcgi_request *req)
 {
 	fcgi_header hdr;
 	int len, padding;
 	unsigned char buf[FCGI_MAX_LENGTH+8];
 
-	if (UNEXPECTED(req->in_len != 0)) {
+	if (UNEXPECTED(req->in_len > 0)) {
 		return 0;
 	}
 
@@ -1044,34 +1068,23 @@ static int fcgi_read_request(fcgi_request *req)
 		req->has_env = 1;
 	}
 
-	if (safe_read(req, &hdr, sizeof(fcgi_header)) != sizeof(fcgi_header) ||
-	    hdr.version < FCGI_VERSION_1) {
+	if (!fcgi_read_header(req, &hdr, &len, &padding)) {
 		return 0;
 	}
 
-	len = (hdr.contentLengthB1 << 8) | hdr.contentLengthB0;
-	padding = hdr.paddingLength;
-
-	while (hdr.type == FCGI_STDIN && len == 0) {
-		if (safe_read(req, &hdr, sizeof(fcgi_header)) != sizeof(fcgi_header) ||
-		    hdr.version < FCGI_VERSION_1) {
+	if (hdr.type == FCGI_STDIN && len == 0) {
+		if (fcgi_request_id(&hdr) != req->id || !fcgi_consume_padding(req, padding) ||
+		    !fcgi_read_header(req, &hdr, &len, &padding)) {
 			return 0;
 		}
-
-		len = (hdr.contentLengthB1 << 8) | hdr.contentLengthB0;
-		padding = hdr.paddingLength;
 	}
 
-	if (len + padding > FCGI_MAX_LENGTH) {
-		return 0;
-	}
+	req->id = fcgi_request_id(&hdr);
 
-	req->id = (hdr.requestIdB1 << 8) + hdr.requestIdB0;
-
-	if (hdr.type == FCGI_BEGIN_REQUEST && len == sizeof(fcgi_begin_request)) {
+	if (hdr.type == FCGI_BEGIN_REQUEST && req->id && len == sizeof(fcgi_begin_request)) {
 		fcgi_begin_request *b;
 
-		if (safe_read(req, buf, len+padding) != len+padding) {
+		if (safe_read(req, buf, len) != len || !fcgi_consume_padding(req, padding)) {
 			return 0;
 		}
 
@@ -1103,20 +1116,22 @@ static int fcgi_read_request(fcgi_request *req)
 				return 0;
 		}
 
-		if (safe_read(req, &hdr, sizeof(fcgi_header)) != sizeof(fcgi_header) ||
-		    hdr.version < FCGI_VERSION_1) {
-			return 0;
-		}
-
-		len = (hdr.contentLengthB1 << 8) | hdr.contentLengthB0;
-		padding = hdr.paddingLength;
-
-		while (hdr.type == FCGI_PARAMS && len > 0) {
-			if (len + padding > FCGI_MAX_LENGTH) {
+		while (1) {
+			if (!fcgi_read_header(req, &hdr, &len, &padding) ||
+			    hdr.type != FCGI_PARAMS || fcgi_request_id(&hdr) != req->id) {
+				req->keep = 0;
 				return 0;
 			}
 
-			if (safe_read(req, buf, len+padding) != len+padding) {
+			if (len == 0) {
+				if (!fcgi_consume_padding(req, padding)) {
+					req->keep = 0;
+					return 0;
+				}
+				break;
+			}
+
+			if (safe_read(req, buf, len) != len || !fcgi_consume_padding(req, padding)) {
 				req->keep = 0;
 				return 0;
 			}
@@ -1125,22 +1140,14 @@ static int fcgi_read_request(fcgi_request *req)
 				req->keep = 0;
 				return 0;
 			}
-
-			if (safe_read(req, &hdr, sizeof(fcgi_header)) != sizeof(fcgi_header) ||
-			    hdr.version < FCGI_VERSION_1) {
-				req->keep = 0;
-				return 0;
-			}
-			len = (hdr.contentLengthB1 << 8) | hdr.contentLengthB0;
-			padding = hdr.paddingLength;
 		}
-	} else if (hdr.type == FCGI_GET_VALUES) {
+	} else if (hdr.type == FCGI_GET_VALUES && !req->id) {
 		unsigned char *p = buf + sizeof(fcgi_header);
 		zval *value;
 		unsigned int zlen;
 		fcgi_hash_bucket *q;
 
-		if (safe_read(req, buf, len+padding) != len+padding) {
+		if (safe_read(req, buf, len) != len || !fcgi_consume_padding(req, padding)) {
 			req->keep = 0;
 			return 0;
 		}
@@ -1198,21 +1205,30 @@ int fcgi_read(fcgi_request *req, char *str, int len)
 {
 	int ret, n, rest;
 	fcgi_header hdr;
-	unsigned char buf[255];
+
+	if (req->in_len < 0) {
+		return 0;
+	}
 
 	n = 0;
 	rest = len;
 	while (rest > 0) {
 		if (req->in_len == 0) {
-			if (safe_read(req, &hdr, sizeof(fcgi_header)) != sizeof(fcgi_header) ||
-			    hdr.version < FCGI_VERSION_1 ||
-			    hdr.type != FCGI_STDIN) {
+			int in_len, in_pad;
+
+			if (!fcgi_read_header(req, &hdr, &in_len, &in_pad) ||
+			    hdr.type != FCGI_STDIN || fcgi_request_id(&hdr) != req->id) {
 				req->keep = 0;
-				return 0;
+				req->in_len = -1;
+				return n;
 			}
-			req->in_len = (hdr.contentLengthB1 << 8) | hdr.contentLengthB0;
-			req->in_pad = hdr.paddingLength;
+			req->in_len = in_len;
+			req->in_pad = in_pad;
 			if (req->in_len == 0) {
+				if (!fcgi_consume_padding(req, req->in_pad)) {
+					req->keep = 0;
+				}
+				req->in_len = -1;
 				return n;
 			}
 		}
@@ -1224,23 +1240,25 @@ int fcgi_read(fcgi_request *req, char *str, int len)
 		}
 		if (ret < 0) {
 			req->keep = 0;
-			return ret;
+			req->in_len = -1;
+			return n;
 		} else if (ret > 0) {
 			req->in_len -= ret;
 			rest -= ret;
 			n += ret;
 			str += ret;
 			if (req->in_len == 0) {
-				if (req->in_pad) {
-					if (safe_read(req, buf, req->in_pad) != req->in_pad) {
-						req->keep = 0;
-						return ret;
-					}
+				if (!fcgi_consume_padding(req, req->in_pad)) {
+					req->keep = 0;
+					req->in_len = -1;
+					return n;
 				}
 			} else {
 				return n;
 			}
 		} else {
+			req->keep = 0;
+			req->in_len = -1;
 			return n;
 		}
 	}
@@ -1295,6 +1313,7 @@ void fcgi_close(fcgi_request *req, int force, int destroy)
 		req->fd = -1;
 		/* a partially read STDIN record does not outlive its connection */
 		req->in_len = 0;
+		req->id = -1;
 
 		req->hook.on_close();
 	}

@@ -189,6 +189,22 @@ PHP 8.7 UPGRADE NOTES
 3. Changes in SAPI modules
 ========================================
 
+- FastCGI:
+  . FPM and php-cgi now enforce the FastCGI record framing described by
+    the specification. Records must use version 1, a request and all of
+    its FCGI_PARAMS and FCGI_STDIN records must share one nonzero request
+    ID, FCGI_GET_VALUES must use the null request ID, and FCGI_PARAMS must
+    end with its empty record, so an FCGI_ABORT_REQUEST or another
+    FCGI_BEGIN_REQUEST in that position no longer starts a script. Empty
+    record padding is consumed instead of being read as the next record,
+    which also lets a maximum-size padded FCGI_PARAMS record through.
+    Keepalive, sequential requests with different IDs, FCGI_GET_VALUES
+    between requests, and the responder and authorizer roles keep
+    working; FCGI_ABORT_REQUEST and FCGI_DATA remain unsupported, as
+    they were before. One that relied on the previous leniency will have the
+    connection closed before any script runs, or its request body cut at
+    the malformed record.
+
 ========================================
 4. Deprecated Functionality
 ========================================
