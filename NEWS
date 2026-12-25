@@ -37,6 +37,9 @@ PHP                                                                        NEWS
     results on 32-bit platforms, which are then garbled). (Derick)
 
 - DOM:
+  . Fixed use-after-free when an XPath callback re-registered a namespace
+    or function; registration during evaluation now throws an Error.
+    (Ilia Alshanetsky)
   . Fixed use-after-free when a php:function() callback of DOMXPath or
     Dom\XPath modifies nodes that are still being evaluated; such
     modifications now throw a DOMException or Error. (Ilia Alshanetsky)
