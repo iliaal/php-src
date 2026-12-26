@@ -2255,6 +2255,9 @@ static void dom_canonicalization(INTERNAL_FUNCTION_PARAMETERS, int mode) /* {{{ 
 		zend_throw_error(NULL, "Node must be associated with a document");
 		RETURN_THROWS();
 	}
+	intern->document->read_only_depth++;
+	bool bailout = false;
+	zend_try {
 
 	bool simple_node_parent_lookup_callback = false;
 	if (xpath_array == NULL) {
@@ -2385,9 +2388,17 @@ static void dom_canonicalization(INTERNAL_FUNCTION_PARAMETERS, int mode) /* {{{ 
 	}
 
 clean_links:
+	;
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
 	if (modern) {
 		dom_unlink_ns_decls(&links);
 		zend_hash_destroy(&links);
+	}
+	intern->document->read_only_depth--;
+	if (bailout) {
+		zend_bailout();
 	}
 }
 /* }}} */

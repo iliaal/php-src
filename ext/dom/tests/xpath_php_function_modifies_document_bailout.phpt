@@ -32,7 +32,7 @@ register_shutdown_function(function () use ($doc) {
 $xp->evaluate('boolean(php:function("cb"))');
 ?>
 --EXPECTF--
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress
 
 Fatal error: Bailout in %s on line %d
 <root><b/></root>

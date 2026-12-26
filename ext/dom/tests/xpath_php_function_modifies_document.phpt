@@ -95,26 +95,26 @@ echo $modern->saveXml($modern->documentElement), "\n";
 ?>
 --EXPECTF--
 removeChild: 3 nodes
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress (7)
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress (7)
 replaceChild: 3 nodes
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress (7)
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress (7)
 textContent: 3 nodes
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress (7)
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress (7)
 removeAttribute: 2 nodes
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress (7)
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress (7)
 <root a="1" b="2"><x>1</x><x>2</x><x>3</x></root>
 other document: 3 nodes
 
 <other/>
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress
 <span class="w">1</span> urn:built
 
-Warning: DOMNode::removeChild(): Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress in %s on line %d
+Warning: DOMNode::removeChild(): Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress in %s on line %d
 bool(false)
 bool(true)
 <root b="2"><x>2</x><x>3</x></root>
 Dom\Element::remove: 2 nodes
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress (7)
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress (7)
 Dom\Element::$innerHTML: 2 nodes
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress (7)
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, validation, or canonicalization that uses it is in progress (7)
 <root><x>1</x><x>2</x></root>

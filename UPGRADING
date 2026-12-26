@@ -54,6 +54,11 @@ PHP 8.7 UPGRADE NOTES
     document with XSLTProcessor throws the same exception, unless the
     processor copies the document (cloneDocument set to true before
     importStylesheet() is called).
+  . A document is read-only while it is being validated (validate(),
+    schemaValidate(), schemaValidateSource(), relaxNGValidate() or
+    relaxNGValidateSource()) or canonicalized (C14N() or C14NFile()).
+    Modifying it from an error handler or stream wrapper, or reloading it,
+    throws the same exception as modifying it during an XPath evaluation.
   . Following the HTML Standard, Dom\HTMLDocument and innerHTML now parse
     "<?" followed by a letter or "_" as a Dom\ProcessingInstruction instead of
     a Dom\Comment, and the HTML serializer now ends a processing instruction
