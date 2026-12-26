@@ -20,6 +20,9 @@ PHP 8.7 UPGRADE NOTES
 ========================================
 
 - Core:
+  . An output handler that throws no longer publishes the raw buffer it was
+    given. The handler still gets disabled, and returning false still passes
+    the buffer through.
   . Block declaration support for the encoding declare has been removed as it
     did not function properly.
   . Float to string conversion no longer leaves a trailing zero when rounding
