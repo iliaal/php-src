@@ -5547,10 +5547,14 @@ ZEND_VM_HANDLER(119, ZEND_SEND_ARRAY, ANY, ANY, NUM)
 		uint32_t arg_num;
 		HashTable *ht;
 		zval *arg, *param;
+		bool ht_held;
 
 ZEND_VM_C_LABEL(send_array):
 		ht = Z_ARRVAL_P(args);
+		ht_held = false;
 		if (OP2_TYPE != IS_UNUSED) {
+			GC_TRY_ADDREF(ht);
+			ht_held = true;
 			/* We don't need to handle named params in this case,
 			 * because array_slice() is called with $preserve_keys == false. */
 			zval *op2 = GET_OP2_ZVAL_PTR_DEREF(BP_VAR_R);
@@ -5561,14 +5565,21 @@ ZEND_VM_C_LABEL(send_array):
 				len = Z_LVAL_P(op2);
 			} else if (Z_TYPE_P(op2) == IS_NULL) {
 				len = count - skip;
-			} else if (EX_USES_STRICT_TYPES()
+			} else {
+				if (EX_USES_STRICT_TYPES()
 					|| !zend_parse_arg_long_weak(op2, &len, /* arg_num */ 3)) {
-				zend_type_error(
-					"array_slice(): Argument #3 ($length) must be of type ?int, %s given",
-					zend_zval_value_name(op2));
-				FREE_OP2();
-				FREE_OP1();
-				HANDLE_EXCEPTION();
+					if (!EG(exception)) {
+						zend_type_error(
+							"array_slice(): Argument #3 ($length) must be of type ?int, %s given",
+							zend_zval_value_name(op2));
+					}
+					if (!(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE)) {
+						GC_DTOR(ht);
+					}
+					FREE_OP2();
+					FREE_OP1();
+					HANDLE_EXCEPTION();
+				}
 			}
 
 			if (len < 0) {
@@ -5593,6 +5604,10 @@ ZEND_VM_C_LABEL(send_array):
 							if (!ARG_MAY_BE_SENT_BY_REF(EX(call)->func, arg_num)) {
 								/* By-value send is not allowed -- emit a warning,
 								 * but still perform the call. */
+								if (!ht_held) {
+									GC_TRY_ADDREF(ht);
+									ht_held = true;
+								}
 								zend_param_must_be_ref(EX(call)->func, arg_num);
 								must_wrap = 1;
 							}
@@ -5613,6 +5628,9 @@ ZEND_VM_C_LABEL(send_array):
 					ZEND_CALL_NUM_ARGS(EX(call))++;
 					arg_num++;
 					param++;
+					if (UNEXPECTED(EG(exception))) {
+						break;
+					}
 				} ZEND_HASH_FOREACH_END();
 			}
 			FREE_OP2();
@@ -5629,12 +5647,18 @@ ZEND_VM_C_LABEL(send_array):
 					have_named_params = 1;
 					param = zend_handle_named_arg(&EX(call), name, &arg_num, cache_slot);
 					if (!param) {
+						if (ht_held && !(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE)) {
+							GC_DTOR(ht);
+						}
 						FREE_OP1();
 						HANDLE_EXCEPTION();
 					}
 				} else if (have_named_params) {
 					zend_throw_error(NULL,
 						"Cannot use positional argument after named argument");
+					if (ht_held && !(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE)) {
+						GC_DTOR(ht);
+					}
 					FREE_OP1();
 					HANDLE_EXCEPTION();
 				}
@@ -5645,6 +5669,10 @@ ZEND_VM_C_LABEL(send_array):
 						if (!ARG_MAY_BE_SENT_BY_REF(EX(call)->func, arg_num)) {
 							/* By-value send is not allowed -- emit a warning,
 							 * but still perform the call. */
+							if (!ht_held) {
+								GC_TRY_ADDREF(ht);
+								ht_held = true;
+							}
 							zend_param_must_be_ref(EX(call)->func, arg_num);
 							must_wrap = 1;
 						}
@@ -5668,7 +5696,13 @@ ZEND_VM_C_LABEL(send_array):
 					arg_num++;
 					param++;
 				}
+				if (UNEXPECTED(EG(exception))) {
+					break;
+				}
 			} ZEND_HASH_FOREACH_END();
+		}
+		if (ht_held && !(GC_FLAGS(ht) & IS_ARRAY_IMMUTABLE)) {
+			GC_DTOR(ht);
 		}
 	}
 	FREE_OP1();
@@ -5685,9 +5719,9 @@ ZEND_VM_HANDLER(120, ZEND_SEND_USER, CONST|TMP|CV, NUM)
 	arg = GET_OP1_ZVAL_PTR_DEREF(BP_VAR_R);
 	param = ZEND_CALL_VAR(EX(call), opline->result.var);
 	if (UNEXPECTED(ARG_MUST_BE_SENT_BY_REF(EX(call)->func, opline->op2.num))) {
-		zend_param_must_be_ref(EX(call)->func, opline->op2.num);
 		Z_TRY_ADDREF_P(arg);
 		ZVAL_NEW_REF(param, arg);
+		zend_param_must_be_ref(EX(call)->func, opline->op2.num);
 	} else {
 		ZVAL_COPY(param, arg);
 	}
