@@ -355,6 +355,9 @@ PHP                                                                        NEWS
     indexes beyond 2 GiB on Windows x64. (Marc Bennewitz)
 
 - Zlib:
+  . Output compression now parses Accept-Encoding tokens and q-values,
+    so a client that refuses gzip with q=0 no longer receives it.
+    (Ilia Alshanetsky)
   . Fixed inflate_init() dropping the preset dictionary for raw streams with
     a non-default window. (Ilia Alshanetsky)
 

@@ -139,6 +139,110 @@ static zend_result php_zlib_output_conflict_check(const char *handler_name, size
 }
 /* }}} */
 
+static int php_zlib_accept_encoding_qvalue(const char *s, const char *end)
+{
+	if (s >= end || (*s != '0' && *s != '1')) {
+		return -1;
+	}
+	int q = (*s++ - '0') * 1000;
+	if (s < end && *s == '.') {
+		int scale = 100;
+		s++;
+		while (s < end && *s >= '0' && *s <= '9') {
+			if (scale == 0) {
+				return -1;
+			}
+			q += (*s++ - '0') * scale;
+			scale /= 10;
+		}
+	}
+	return s == end && q <= 1000 ? q : -1;
+}
+
+static int php_zlib_parse_accept_encoding(const char *s, size_t len)
+{
+	const char *end = s + len;
+	int gzip_q = -1;
+	int deflate_q = -1;
+	int star_q = -1;
+
+	while (s < end) {
+		const char *element_end = memchr(s, ',', end - s);
+		if (!element_end) {
+			element_end = end;
+		}
+		const char *p = s;
+		while (p < element_end && (*p == ' ' || *p == '\t')) {
+			p++;
+		}
+		const char *token = p;
+		while (p < element_end && *p != ';' && *p != ' ' && *p != '\t') {
+			p++;
+		}
+		size_t token_len = p - token;
+		int *slot = NULL;
+		if ((token_len == sizeof("gzip") - 1 && zend_strnieq(token, "gzip", token_len))
+		 || (token_len == sizeof("x-gzip") - 1 && zend_strnieq(token, "x-gzip", token_len))) {
+			slot = &gzip_q;
+		} else if (token_len == sizeof("deflate") - 1 && zend_strnieq(token, "deflate", token_len)) {
+			slot = &deflate_q;
+		} else if (token_len == 1 && *token == '*') {
+			slot = &star_q;
+		}
+		if (slot) {
+			int q = 1000;
+			bool seen_q = false;
+			while (p < element_end) {
+				while (p < element_end && (*p == ' ' || *p == '\t' || *p == ';')) {
+					p++;
+				}
+				const char *param = p;
+				while (p < element_end && *p != ';') {
+					p++;
+				}
+				const char *param_end = p;
+				while (param_end > param && (param_end[-1] == ' ' || param_end[-1] == '\t')) {
+					param_end--;
+				}
+				const char *eq = memchr(param, '=', param_end - param);
+				if (eq) {
+					const char *name_end = eq;
+					while (name_end > param && (name_end[-1] == ' ' || name_end[-1] == '\t')) {
+						name_end--;
+					}
+					const char *value = eq + 1;
+					while (value < param_end && (*value == ' ' || *value == '\t')) {
+						value++;
+					}
+					if (name_end - param == 1 && (*param == 'q' || *param == 'Q')) {
+						int parsed = php_zlib_accept_encoding_qvalue(value, param_end);
+						if (parsed < 0) {
+							parsed = 0;
+						}
+						q = seen_q && q < parsed ? q : parsed;
+						seen_q = true;
+					}
+				}
+			}
+			*slot = *slot < 0 || q < *slot ? q : *slot;
+		}
+		s = element_end < end ? element_end + 1 : end;
+	}
+	if (gzip_q < 0) {
+		gzip_q = star_q;
+	}
+	if (deflate_q < 0) {
+		deflate_q = star_q;
+	}
+	if (gzip_q > 0 && gzip_q >= deflate_q) {
+		return PHP_ZLIB_ENCODING_GZIP;
+	}
+	if (deflate_q > 0) {
+		return PHP_ZLIB_ENCODING_DEFLATE;
+	}
+	return 0;
+}
+
 /* {{{ php_zlib_output_encoding() */
 static int php_zlib_output_encoding(void)
 {
@@ -151,11 +255,7 @@ static int php_zlib_output_encoding(void)
 		if ((Z_TYPE(PG(http_globals)[TRACK_VARS_SERVER]) == IS_ARRAY || zend_is_auto_global(ZSTR_KNOWN(ZEND_STR_AUTOGLOBAL_SERVER))) &&
 			(enc = zend_hash_str_find(Z_ARRVAL(PG(http_globals)[TRACK_VARS_SERVER]), "HTTP_ACCEPT_ENCODING", sizeof("HTTP_ACCEPT_ENCODING") - 1))) {
 			convert_to_string(enc);
-			if (strstr(Z_STRVAL_P(enc), "gzip")) {
-				ZLIBG(compression_coding) = PHP_ZLIB_ENCODING_GZIP;
-			} else if (strstr(Z_STRVAL_P(enc), "deflate")) {
-				ZLIBG(compression_coding) = PHP_ZLIB_ENCODING_DEFLATE;
-			}
+			ZLIBG(compression_coding) = php_zlib_parse_accept_encoding(Z_STRVAL_P(enc), Z_STRLEN_P(enc));
 		}
 	}
 	return ZLIBG(compression_coding);
