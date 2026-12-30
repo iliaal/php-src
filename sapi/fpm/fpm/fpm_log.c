@@ -322,7 +322,7 @@ int fpm_log_write(char *log_format) /* {{{ */
 								h = (sapi_header_struct*)zend_llist_get_next_ex(&sapi_headers->headers, &pos);
 								continue;
 							}
-							if (!strstr(h->header, format)) {
+							if (strncmp(h->header, format, format_len) != 0) {
 								h = (sapi_header_struct*)zend_llist_get_next_ex(&sapi_headers->headers, &pos);
 								continue;
 							}
