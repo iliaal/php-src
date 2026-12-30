@@ -39,6 +39,6 @@ $doc->documentElement->removeChild($doc->documentElement->firstChild);
 echo $doc->saveXML($doc->documentElement), "\n";
 ?>
 --EXPECT--
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
 a,b,c
 <root><b/><c/></root>

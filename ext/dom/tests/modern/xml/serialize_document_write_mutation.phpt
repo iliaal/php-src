@@ -17,7 +17,11 @@ class MutatingStream {
         if (self::$doc !== null) {
             $doc = self::$doc;
             self::$doc = null;
-            $doc->append($doc->createComment('injected'));
+            try {
+                $doc->append($doc->createComment('injected'));
+            } catch (Throwable $e) {
+                echo $e::class, ': ', $e->getMessage(), "\n";
+            }
         }
         return strlen($data);
     }
@@ -35,6 +39,7 @@ echo $doc->saveXml(), "\n";
 
 ?>
 --EXPECT--
-int(3)
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
+int(2)
 <?xml version="1.0" encoding="UTF-8"?>
-<root><child/></root><!--injected--><!--after-->
+<root><child/></root><!--after-->

@@ -1416,23 +1416,36 @@ PHP_METHOD(Dom_HTMLDocument, saveHtmlFile)
 		RETURN_THROWS();
 	}
 
-	php_stream *stream = php_stream_open_wrapper_ex(file, "wb", REPORT_ERRORS, /* opened_path */ NULL, php_libxml_get_stream_context());
-	if (!stream) {
-		RETURN_FALSE;
-	}
-
 	DOM_GET_OBJ(docp, id, xmlDocPtr, intern);
 
-	dom_output_ctx output_ctx;
-	output_ctx.output_data = stream;
-	output_ctx.write_output = dom_write_output_stream;
-	if (UNEXPECTED(dom_common_save(&output_ctx, intern, docp, (const xmlNode *) docp) != SUCCESS)) {
-		php_stream_close(stream);
+	php_libxml_ref_obj *document = intern->document;
+	php_stream *stream = NULL;
+	zend_result result = FAILURE;
+	zend_long bytes = -1;
+	bool bailout = false;
+	php_libxml_document_read_only_begin(document);
+	zend_try {
+		stream = php_stream_open_wrapper_ex(file, "wb", REPORT_ERRORS, /* opened_path */ NULL, php_libxml_get_stream_context());
+		if (stream != NULL) {
+			dom_output_ctx output_ctx;
+			output_ctx.output_data = stream;
+			output_ctx.write_output = dom_write_output_stream;
+			result = dom_common_save(&output_ctx, intern, docp, (const xmlNode *) docp);
+			if (result == SUCCESS) {
+				bytes = php_stream_tell(stream);
+			}
+			php_stream_close(stream);
+		}
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
+	php_libxml_document_read_only_end(document);
+	if (bailout) {
+		zend_bailout();
+	}
+	if (UNEXPECTED(stream == NULL || result != SUCCESS)) {
 		RETURN_FALSE;
 	}
-
-	zend_long bytes = php_stream_tell(stream);
-	php_stream_close(stream);
 
 	RETURN_LONG(bytes);
 }

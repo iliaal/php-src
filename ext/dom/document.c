@@ -1288,6 +1288,12 @@ PHP_METHOD(DOMDocument, __construct)
 		RETURN_THROWS();
 	}
 
+	intern = Z_DOMOBJ_P(ZEND_THIS);
+	if (intern->document != NULL && intern->document->read_only_depth > 0) {
+		php_dom_throw_read_only_node_error(intern->document);
+		return;
+	}
+
 	docp = xmlNewDoc(BAD_CAST version);
 
 	if (!docp) {
@@ -1299,7 +1305,6 @@ PHP_METHOD(DOMDocument, __construct)
 		docp->encoding = xmlStrdup((const xmlChar *) encoding);
 	}
 
-	intern = Z_DOMOBJ_P(ZEND_THIS);
 	olddoc = (xmlDocPtr) dom_object_get_node(intern);
 	if (olddoc != NULL) {
 		php_libxml_decrement_node_ptr((php_libxml_node_object *) intern);
@@ -1501,6 +1506,11 @@ static void php_dom_finish_loading_document(zval *this, zval *return_value, xmlD
 		RETURN_FALSE;
 
 	dom_object *intern = Z_DOMOBJ_P(this);
+	if (intern->document != NULL && intern->document->read_only_depth > 0) {
+		php_dom_throw_read_only_node_error(intern->document);
+		xmlFreeDoc(newdoc);
+		RETURN_FALSE;
+	}
 	size_t old_modification_nr = 0;
 	if (intern != NULL) {
 		php_libxml_class_type class_type = PHP_LIBXML_CLASS_LEGACY;
@@ -1616,11 +1626,23 @@ PHP_METHOD(DOMDocument, save)
 		xmlSaveNoEmptyTags = 1;
 		ZEND_DIAGNOSTIC_IGNORED_END
 	}
-	zend_long bytes = intern->document->handlers->dump_doc_to_file(file, docp, format, (const char *) docp->encoding);
+	php_libxml_ref_obj *document = intern->document;
+	zend_long bytes = -1;
+	bool bailout = false;
+	php_libxml_document_read_only_begin(document);
+	zend_try {
+		bytes = document->handlers->dump_doc_to_file(file, docp, format, (const char *) docp->encoding);
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
+	php_libxml_document_read_only_end(document);
 	if (options & LIBXML_SAVE_NOEMPTYTAG) {
 		ZEND_DIAGNOSTIC_IGNORED_START("-Wdeprecated-declarations")
 		xmlSaveNoEmptyTags = saveempty;
 		ZEND_DIAGNOSTIC_IGNORED_END
+	}
+	if (bailout) {
+		zend_bailout();
 	}
 	if (bytes == -1) {
 		RETURN_FALSE;
@@ -2220,7 +2242,17 @@ PHP_METHOD(DOMDocument, saveHTMLFile)
 
 	libxml_doc_props const* doc_props = dom_get_doc_props_read_only(intern->document);
 	format = doc_props->formatoutput;
-	bytes = htmlSaveFileFormat(file, docp, encoding, format);
+	bool bailout = false;
+	php_libxml_document_read_only_begin(intern->document);
+	zend_try {
+		bytes = htmlSaveFileFormat(file, docp, encoding, format);
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
+	php_libxml_document_read_only_end(intern->document);
+	if (bailout) {
+		zend_bailout();
+	}
 
 	if (bytes == -1) {
 		RETURN_FALSE;

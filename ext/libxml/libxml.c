@@ -1490,6 +1490,41 @@ PHP_LIBXML_API bool php_libxml_is_tree_read_only(const php_libxml_ref_obj *docum
 	return ptr != NULL && ptr->read_only_depth > 0;
 }
 
+PHP_LIBXML_API php_libxml_node_ptr *php_libxml_tree_read_only_begin(xmlNodePtr node)
+{
+	while (node->parent != NULL) {
+		node = node->parent;
+	}
+
+	if (node->type == XML_DOCUMENT_NODE || node->type == XML_HTML_DOCUMENT_NODE) {
+		return NULL;
+	}
+
+	php_libxml_node_ptr *ptr = node->_private;
+	if (ptr == NULL) {
+		ptr = emalloc(sizeof(*ptr));
+		ptr->node = node;
+		ptr->refcount = 0;
+		ptr->read_only_depth = 0;
+		ptr->_private = NULL;
+		node->_private = ptr;
+	}
+	ptr->refcount++;
+	ptr->read_only_depth++;
+	return ptr;
+}
+
+PHP_LIBXML_API void php_libxml_tree_read_only_end(php_libxml_node_ptr *ptr)
+{
+	if (ptr != NULL) {
+		xmlNodePtr node = ptr->node;
+		ptr->read_only_depth--;
+		if (php_libxml_decrement_node_ptr_ref(ptr) == 0) {
+			php_libxml_node_free_resource(node);
+		}
+	}
+}
+
 PHP_LIBXML_API void php_libxml_node_free_resource(xmlNodePtr node)
 {
 	if (!node) {

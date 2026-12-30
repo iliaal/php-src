@@ -39,6 +39,6 @@ echo $other->saveXML($other->documentElement), "\n";
 ?>
 --EXPECT--
 count: 3
-DOMException: Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress
+DOMException: Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress
 <other><a>1</a><a>2</a><a>3</a></other>
 <other><a>2</a><a>3</a></other>

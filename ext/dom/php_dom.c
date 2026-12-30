@@ -172,7 +172,7 @@ bool dom_node_is_read_only(const xmlNode *node) {
 
 PHP_DOM_EXPORT ZEND_COLD void php_dom_throw_read_only_node_error(php_libxml_ref_obj *document)
 {
-	php_dom_throw_error_with_message(NO_MODIFICATION_ALLOWED_ERR, "Cannot modify a node while an XPath evaluation or XSLT transformation that uses it is in progress", dom_get_strict_error(document));
+	php_dom_throw_error_with_message(NO_MODIFICATION_ALLOWED_ERR, "Cannot modify a node while an XPath evaluation, XSLT transformation, or serialization that uses it is in progress", dom_get_strict_error(document));
 }
 
 bool dom_node_children_valid(const xmlNode *node) {
