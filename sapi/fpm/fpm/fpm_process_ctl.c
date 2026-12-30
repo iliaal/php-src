@@ -6,6 +6,9 @@
 #include <signal.h>
 #include <unistd.h>
 #include <stdlib.h>
+#ifdef HAVE_POLL
+#include <poll.h>
+#endif
 
 #include "fpm.h"
 #include "fpm_clock.h"
@@ -381,7 +384,22 @@ static void fpm_pctl_perform_idle_server_maintenance(struct timeval *now) /* {{{
 
 			zlog(ZLOG_DEBUG, "[pool %s] currently %d active children, %d spare children", wp->config->name, active, idle);
 
-			if (!last_idle_child) continue;
+			if (!last_idle_child) {
+#ifdef HAVE_POLL
+				struct pollfd pfd;
+
+				pfd.fd = wp->listening_socket;
+				pfd.events = POLLIN;
+				pfd.revents = 0;
+				if (wp->running_children < wp->config->pm_max_children && poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
+					fpm_pctl_on_socket_accept(wp->ondemand_event, FPM_EV_READ, wp);
+					if (fpm_globals.is_child) {
+						return;
+					}
+				}
+#endif
+				continue;
+			}
 
 			fpm_request_last_activity(last_idle_child, &last);
 			fpm_clock_get(&now);
