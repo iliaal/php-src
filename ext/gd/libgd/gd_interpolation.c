@@ -99,6 +99,47 @@ typedef long gdFixed;
 /* Divide a fixed by a fixed */
 #define gd_divfx(x,y) ((long)((unsigned long)(x) << 8) / (y))
 
+static gdImagePtr gd_image_truecolor_copy(gdImagePtr src)
+{
+	gdImagePtr copy = gdImageCreateTrueColor(src->sx, src->sy);
+	int x, y;
+
+	if (copy == NULL) {
+		return NULL;
+	}
+	copy->colorsTotal = src->colorsTotal;
+	memcpy(copy->red, src->red, sizeof(copy->red));
+	memcpy(copy->green, src->green, sizeof(copy->green));
+	memcpy(copy->blue, src->blue, sizeof(copy->blue));
+	memcpy(copy->open, src->open, sizeof(copy->open));
+	memcpy(copy->alpha, src->alpha, sizeof(copy->alpha));
+	for (y = 0; y < src->sy; y++) {
+		for (x = 0; x < src->sx; x++) {
+			unsigned char c = src->pixels[y][x];
+			copy->tpixels[y][x] = c == src->transparent
+				? gdTrueColorAlpha(0, 0, 0, 127)
+				: gdTrueColorAlpha(src->red[c], src->green[c], src->blue[c], src->alpha[c]);
+		}
+	}
+	if (src->transparent >= 0) {
+		unsigned char c = src->transparent;
+		copy->transparent = gdTrueColorAlpha(src->red[c], src->green[c], src->blue[c], src->alpha[c]);
+	}
+	copy->interlace = src->interlace;
+	copy->thick = src->thick;
+	copy->alphaBlendingFlag = 0;
+	copy->saveAlphaFlag = 1;
+	copy->cx1 = src->cx1;
+	copy->cy1 = src->cy1;
+	copy->cx2 = src->cx2;
+	copy->cy2 = src->cy2;
+	copy->res_x = src->res_x;
+	copy->res_y = src->res_y;
+	copy->interpolation_id = src->interpolation_id;
+	copy->interpolation = src->interpolation;
+	return copy;
+}
+
 typedef struct
 {
    double *Weights;  /* Normalized weights of neighboring pixels */
@@ -1044,43 +1085,51 @@ static inline int _gdScaleVert (const gdImagePtr pSrc, const unsigned int src_wi
 gdImagePtr gdImageScaleTwoPass(const gdImagePtr src, const unsigned int src_width, const unsigned int src_height, const unsigned int new_width, const unsigned int new_height)
 {
 	gdImagePtr tmp_im;
-	gdImagePtr dst;
+	gdImagePtr dst = NULL;
+	gdImagePtr im = src;
+	gdImagePtr copy = NULL;
 	int scale_pass_res;
 
 	if (new_width == 0 || new_height == 0) {
 		return NULL;
 	}
 
-	/* Convert to truecolor if it isn't; this code requires it. */
 	if (!src->trueColor) {
-		gdImagePaletteToTrueColor(src);
+		copy = gd_image_truecolor_copy(src);
+		if (copy == NULL) {
+			return NULL;
+		}
+		im = copy;
 	}
 
 	tmp_im = gdImageCreateTrueColor(new_width, src_height);
 	if (tmp_im == NULL) {
-		return NULL;
+		goto done;
 	}
-	gdImageSetInterpolationMethod(tmp_im, src->interpolation_id);
-	scale_pass_res = _gdScaleHoriz(src, src_width, src_height, tmp_im, new_width, src_height);
+	gdImageSetInterpolationMethod(tmp_im, im->interpolation_id);
+	scale_pass_res = _gdScaleHoriz(im, src_width, src_height, tmp_im, new_width, src_height);
 	if (scale_pass_res != 1) {
 		gdImageDestroy(tmp_im);
-		return NULL;
+		goto done;
 	}
 
 	dst = gdImageCreateTrueColor(new_width, new_height);
 	if (dst == NULL) {
 		gdImageDestroy(tmp_im);
-		return NULL;
+		goto done;
 	}
-	gdImageSetInterpolationMethod(dst, src->interpolation_id);
+	gdImageSetInterpolationMethod(dst, im->interpolation_id);
 	scale_pass_res = _gdScaleVert(tmp_im, new_width, src_height, dst, new_width, new_height);
+	gdImageDestroy(tmp_im);
 	if (scale_pass_res != 1) {
 		gdImageDestroy(dst);
-		gdImageDestroy(tmp_im);
-		return NULL;
+		dst = NULL;
 	}
-	gdImageDestroy(tmp_im);
 
+done:
+	if (copy) {
+		gdImageDestroy(copy);
+	}
 	return dst;
 }
 
@@ -1359,6 +1408,7 @@ gdImagePtr gdImageScaleBicubicFixed(gdImagePtr src, const unsigned int width, co
 	const gdFixed f_6 = gd_itofx(6);
 	const gdFixed f_gamma = gd_ftofx(1.04f);
 	gdImagePtr dst;
+	gdImagePtr copy = NULL;
 
 	unsigned int dst_offset_x;
 	unsigned int dst_offset_y = 0;
@@ -1372,11 +1422,18 @@ gdImagePtr gdImageScaleBicubicFixed(gdImagePtr src, const unsigned int width, co
 	   images can be done at a later point.
 	*/
 	if (src->trueColor == 0) {
-		gdImagePaletteToTrueColor(src);
+		copy = gd_image_truecolor_copy(src);
+		if (copy == NULL) {
+			return NULL;
+		}
+		src = copy;
 	}
 
 	dst = gdImageCreateTrueColor(new_width, new_height);
 	if (!dst) {
+		if (copy) {
+			gdImageDestroy(copy);
+		}
 		return NULL;
 	}
 
@@ -1566,6 +1623,9 @@ gdImagePtr gdImageScaleBicubicFixed(gdImagePtr src, const unsigned int width, co
 			dst_offset_x++;
 		}
 		dst_offset_y++;
+	}
+	if (copy) {
+		gdImageDestroy(copy);
 	}
 	return dst;
 }
@@ -2122,67 +2182,71 @@ gdImagePtr gdImageRotateInterpolated(const gdImagePtr src, const float angle, in
 	   case later. Keep the two decimal precisions so smaller rotation steps can be done, useful for
 	   slow animations. */
 	const int angle_rounded = fmod((int) floorf(angle * 100), 360 * 100);
+	gdImagePtr im = src;
+	gdImagePtr copy = NULL;
+	gdImagePtr dst = NULL;
 
 	if (bgcolor < 0) {
 		return NULL;
 	}
 
-	/* impact perf a bit, but not that much. Implementation for palette
-	   images can be done at a later point.
-	*/
 	if (src->trueColor == 0) {
 		if (bgcolor < gdMaxColors) {
 			bgcolor =  gdTrueColorAlpha(src->red[bgcolor], src->green[bgcolor], src->blue[bgcolor], src->alpha[bgcolor]);
 		}
-		gdImagePaletteToTrueColor(src);
+		copy = gd_image_truecolor_copy(src);
+		if (copy == NULL) {
+			return NULL;
+		}
+		im = copy;
 	}
 
-	/* no interpolation needed here */
 	switch (angle_rounded) {
-		case    0: {
-			gdImagePtr dst = gdImageCreateTrueColor(src->sx, src->sy);
-			if (dst == NULL) {
-				return NULL;
+		case    0:
+			dst = gdImageCreateTrueColor(im->sx, im->sy);
+			if (dst != NULL) {
+				dst->transparent = im->transparent;
+				dst->saveAlphaFlag = 1;
+				dst->alphaBlendingFlag = gdEffectReplace;
+				gdImageCopy(dst, im, 0,0,0,0,im->sx,im->sy);
 			}
-			dst->transparent = src->transparent;
-			dst->saveAlphaFlag = 1;
-			dst->alphaBlendingFlag = gdEffectReplace;
-
-			gdImageCopy(dst, src, 0,0,0,0,src->sx,src->sy);
-			return dst;
-		}
+			goto done;
 		case -27000:
 		case   9000:
-			return gdImageRotate90(src, 0);
+			dst = gdImageRotate90(im, 0);
+			goto done;
 		case -18000:
 		case  18000:
-			return gdImageRotate180(src, 0);
+			dst = gdImageRotate180(im, 0);
+			goto done;
 		case -9000:
 		case 27000:
-			return gdImageRotate270(src, 0);
+			dst = gdImageRotate270(im, 0);
+			goto done;
 	}
 
-	if (src == NULL || src->interpolation_id < 1 || src->interpolation_id > GD_METHOD_COUNT) {
-		return NULL;
+	if (im->interpolation_id < 1 || im->interpolation_id > GD_METHOD_COUNT) {
+		goto done;
 	}
 
-	switch (src->interpolation_id) {
+	switch (im->interpolation_id) {
 		case GD_NEAREST_NEIGHBOUR:
-			return gdImageRotateNearestNeighbour(src, angle, bgcolor);
+			dst = gdImageRotateNearestNeighbour(im, angle, bgcolor);
 			break;
-
 		case GD_BILINEAR_FIXED:
-			return gdImageRotateBilinear(src, angle, bgcolor);
+			dst = gdImageRotateBilinear(im, angle, bgcolor);
 			break;
-
 		case GD_BICUBIC_FIXED:
-			return gdImageRotateBicubicFixed(src, angle, bgcolor);
+			dst = gdImageRotateBicubicFixed(im, angle, bgcolor);
 			break;
-
 		default:
-			return gdImageRotateGeneric(src, angle, bgcolor);
+			dst = gdImageRotateGeneric(im, angle, bgcolor);
 	}
-	return NULL;
+done:
+	if (copy) {
+		gdImageDestroy(copy);
+	}
+	return dst;
 }
 
 /**
@@ -2237,6 +2301,8 @@ int gdTransformAffineGetImage(gdImagePtr *dst,
 	double m[6];
 	gdRect bbox;
 	gdRect area_full;
+	gdImagePtr im = src;
+	gdImagePtr copy = NULL;
 
 	if (src_area == NULL) {
 		area_full.x = 0;
@@ -2258,7 +2324,13 @@ int gdTransformAffineGetImage(gdImagePtr *dst,
 	(*dst)->saveAlphaFlag = 1;
 
 	if (!src->trueColor) {
-		gdImagePaletteToTrueColor(src);
+		copy = gd_image_truecolor_copy(src);
+		if (copy == NULL) {
+			gdImageDestroy(*dst);
+			*dst = NULL;
+			return GD_FALSE;
+		}
+		im = copy;
 	}
 
 	/* Translate to dst origin (0,0) */
@@ -2269,9 +2341,12 @@ int gdTransformAffineGetImage(gdImagePtr *dst,
 
 	res = gdTransformAffineCopy(*dst,
 		  0,0,
-		  src,
+		  im,
 		  src_area,
 		  m);
+	if (copy) {
+		gdImageDestroy(copy);
+	}
 
 	if (res != GD_TRUE) {
 		gdImageDestroy(*dst);
