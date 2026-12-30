@@ -43,6 +43,7 @@
 #endif
 
 #include <signal.h>
+#include <sys/stat.h>
 
 #include <locale.h>
 
@@ -442,11 +443,20 @@ static size_t sapi_cgi_read_post(char *buffer, size_t count_bytes) /* {{{ */
 			char *request_body_filename = FCGI_GETENV(request, "REQUEST_BODY_FILE");
 
 			if (request_body_filename && *request_body_filename) {
-				request_body_fd = open(request_body_filename, O_RDONLY);
+				struct stat st;
+
+				request_body_fd = open(request_body_filename, O_RDONLY | O_NONBLOCK);
 
 				if (0 > request_body_fd) {
 					php_error(E_WARNING, "REQUEST_BODY_FILE: open('%s') failed: %s (%d)",
 							request_body_filename, strerror(errno), errno);
+					return 0;
+				}
+				if (0 > fstat(request_body_fd, &st) || !S_ISREG(st.st_mode)) {
+					close(request_body_fd);
+					request_body_fd = -1;
+					php_error(E_WARNING, "REQUEST_BODY_FILE: '%s' is not a regular file",
+						request_body_filename);
 					return 0;
 				}
 			}
