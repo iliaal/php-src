@@ -859,7 +859,7 @@ static void php_cgi_ini_activate_user_config(char *path, size_t path_len, const 
 }
 /* }}} */
 
-static int sapi_cgi_activate(void)
+static int sapi_cgi_pre_request_init(void)
 {
 	/* PATH_TRANSLATED should be defined at this stage but better safe than sorry :) */
 	if (!SG(request_info).path_translated) {
@@ -944,6 +944,11 @@ static int sapi_cgi_activate(void)
 		efree(path);
 	}
 
+	return SUCCESS;
+}
+
+static int sapi_cgi_activate(void)
+{
 	return SUCCESS;
 }
 
@@ -1776,6 +1781,7 @@ int main(int argc, char *argv[])
 	sapi_startup(&cgi_sapi_module);
 	fastcgi = fcgi_is_fastcgi();
 	cgi_sapi_module.php_ini_path_override = NULL;
+	cgi_sapi_module.pre_request_init = sapi_cgi_pre_request_init;
 
 #ifdef PHP_WIN32
 	_fmode = _O_BINARY; /* sets default for file streams to binary */
