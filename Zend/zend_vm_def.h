@@ -7587,7 +7587,6 @@ ZEND_VM_HANDLER(114, ZEND_ISSET_ISEMPTY_VAR, CONST|TMP|CV, UNUSED, VAR_FETCH|ISS
 	if (OP1_TYPE != IS_CONST) {
 		zend_tmp_string_release(tmp_name);
 	}
-	FREE_OP1();
 
 	if (!value) {
 		result = (opline->extended_value & ZEND_ISEMPTY);
@@ -7605,6 +7604,7 @@ ZEND_VM_HANDLER(114, ZEND_ISSET_ISEMPTY_VAR, CONST|TMP|CV, UNUSED, VAR_FETCH|ISS
 		}
 	}
 
+	FREE_OP1();
 	ZEND_VM_SMART_BRANCH(result, true);
 }
 

@@ -414,14 +414,16 @@ again:
 				result = 1;
 			}
 			break;
-		case IS_DOUBLE:
-			if (UNEXPECTED(zend_isnan(Z_DVAL_P(op)))) {
+		case IS_DOUBLE: {
+			double dval = Z_DVAL_P(op);
+			if (UNEXPECTED(zend_isnan(dval))) {
 				zend_nan_coerced_to_type_warning(_IS_BOOL);
 			}
-			if (Z_DVAL_P(op)) {
+			if (dval) {
 				result = 1;
 			}
 			break;
+		}
 		case IS_STRING:
 			if (Z_STRLEN_P(op) > 1 || (Z_STRLEN_P(op) && Z_STRVAL_P(op)[0] != '0')) {
 				result = 1;
