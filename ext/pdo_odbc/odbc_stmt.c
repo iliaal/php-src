@@ -329,16 +329,34 @@ static int odbc_stmt_execute(pdo_stmt_t *stmt)
 	SQLRowCount(S->stmt, &row_count);
 	stmt->row_count = row_count;
 
-	if (S->cols == NULL) {
-		/* do first-time-only definition of bind/mapping stuff */
-		SQLSMALLINT colcount;
+	{
+		SQLSMALLINT colcount = 0;
 
-		/* how many columns do we have ? */
-		SQLNumResultCols(S->stmt, &colcount);
-
-		stmt->column_count = S->col_count = (int)colcount;
-		S->cols = ecalloc(colcount, sizeof(pdo_odbc_column));
-		S->going_long = 0;
+		rc = SQLNumResultCols(S->stmt, &colcount);
+		if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
+			pdo_odbc_stmt_error("SQLNumResultCols");
+			return 0;
+		}
+		if (colcount < 0) {
+			colcount = 0;
+		}
+		if (S->cols && (!stmt->columns || colcount != S->col_count)) {
+			rc = SQLFreeStmt(S->stmt, SQL_UNBIND);
+			if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
+				pdo_odbc_stmt_error("SQLFreeStmt: SQL_UNBIND");
+				return 0;
+			}
+			free_cols(stmt, S);
+		}
+		if (S->cols == NULL) {
+			php_pdo_stmt_set_column_count(stmt, (int)colcount);
+			S->col_count = (int)colcount;
+			S->cols = ecalloc(colcount, sizeof(pdo_odbc_column));
+			S->going_long = 0;
+			if (!stmt->columns) {
+				stmt->executed = 0;
+			}
+		}
 	}
 
 	return 1;
