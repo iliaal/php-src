@@ -1031,6 +1031,7 @@ static int lsapi_activate_user_ini_walk_down_the_path(_lsapi_activate_user_ini_c
 
     if (!ctx->entry->expires || request_time > ctx->entry->expires)
     {
+        zend_hash_clean(&ctx->entry->user_config);
         docroot_len = ctx->doc_root && ctx->doc_root[0]
                     ? pathlen_without_trailing_slash(ctx->doc_root)
                     : 0;
