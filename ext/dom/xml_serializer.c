@@ -1157,6 +1157,9 @@ static int dom_xml_serialize_element_node(
 			if (ctx->private_data != NULL) {
 				child = php_dom_retrieve_templated_content(ctx->private_data, element);
 			}
+			if (child == NULL && element->doc != NULL && element->doc->type == XML_DOCUMENT_NODE) {
+				child = element->children;
+			}
 		} else {
 			child = element->children;
 		}
