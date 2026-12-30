@@ -1996,7 +1996,7 @@ const char *dom_locate_a_namespace(const xmlNode *node, const zend_string *prefi
 				}
 				if ((prefix != NULL && xmlStrEqual(attr->ns->prefix, BAD_CAST "xmlns") && xmlStrEqual(attr->name, BAD_CAST ZSTR_VAL(prefix)))
 					|| (prefix == NULL && attr->ns->prefix == NULL && xmlStrEqual(attr->name, BAD_CAST "xmlns"))) {
-					if (attr->children != NULL && attr->children->content[0] != '\0') {
+					if (attr->children != NULL && attr->children->content != NULL && attr->children->content[0] != '\0') {
 						return (const char *) attr->children->content;
 					} else {
 						return NULL;
