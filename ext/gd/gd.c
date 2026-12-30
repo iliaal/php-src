@@ -1260,7 +1260,7 @@ PHP_FUNCTION(imagerotate)
 		Z_PARAM_LONG(color)
 	ZEND_PARSE_PARAMETERS_END();
 
-	if (degrees < (double)(INT_MIN / 100) || degrees > (double)(INT_MAX / 100)) {
+	if (!(degrees >= (double)(INT_MIN / 100) && degrees <= (double)(INT_MAX / 100))) {
 		zend_argument_value_error(2, "must be between %d and %d", (INT_MIN / 100), (INT_MAX / 100));
 		RETURN_THROWS();
 	}
