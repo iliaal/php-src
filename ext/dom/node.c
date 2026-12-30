@@ -973,6 +973,9 @@ static void dom_node_insert_before_legacy(zval *return_value, zval *ref, dom_obj
 				lastattr = xmlHasNsProp(refp->parent, child->name, child->ns->href);
 			if (lastattr != NULL && lastattr->type != XML_ATTRIBUTE_DECL) {
 				if (lastattr != (xmlAttrPtr) child) {
+					if ((xmlNodePtr) lastattr == refp) {
+						refp = refp->next;
+					}
 					xmlUnlinkNode((xmlNodePtr) lastattr);
 					php_libxml_node_free_resource((xmlNodePtr) lastattr);
 				} else {
@@ -980,7 +983,7 @@ static void dom_node_insert_before_legacy(zval *return_value, zval *ref, dom_obj
 					return;
 				}
 			}
-			new_child = xmlAddPrevSibling(refp, child);
+			new_child = refp != NULL ? xmlAddPrevSibling(refp, child) : xmlAddChild(parentp, child);
 			if (UNEXPECTED(NULL == new_child)) {
 				goto cannot_add;
 			}
