@@ -2915,20 +2915,22 @@ static zend_never_inline zval* ZEND_FASTCALL zend_fetch_dimension_address_inner_
 static zend_always_inline void zend_fetch_dimension_address(zval *result, zval *container, zval *dim, int dim_type, int type EXECUTE_DATA_DC)
 {
 	zval *retval;
+	HashTable *ht;
 
 	if (EXPECTED(Z_TYPE_P(container) == IS_ARRAY)) {
 try_array:
 		SEPARATE_ARRAY(container);
+		ht = Z_ARRVAL_P(container);
 fetch_from_array:
 		if (dim == NULL) {
-			retval = zend_hash_next_index_insert(Z_ARRVAL_P(container), &EG(uninitialized_zval));
+			retval = zend_hash_next_index_insert(ht, &EG(uninitialized_zval));
 			if (UNEXPECTED(retval == NULL)) {
 				zend_cannot_add_element();
 				ZVAL_UNDEF(result);
 				return;
 			}
 		} else {
-			retval = zend_fetch_dimension_address_inner(Z_ARRVAL_P(container), dim, dim_type, type EXECUTE_DATA_CC);
+			retval = zend_fetch_dimension_address_inner(ht, dim, dim_type, type EXECUTE_DATA_CC);
 			if (UNEXPECTED(!retval)) {
 				/* This may fail without throwing if the array was modified while throwing an
 				 * undefined index error. */
@@ -2952,6 +2954,7 @@ fetch_from_array:
 					}
 				}
 				array_init(container);
+				ht = Z_ARRVAL_P(container);
 				goto fetch_from_array;
 			} else {
 				goto return_null;
@@ -3010,15 +3013,17 @@ fetch_from_array:
 				ZVAL_UNDEFINED_OP1();
 			}
 			if (type != BP_VAR_UNSET) {
-				HashTable *ht = zend_new_array(0);
+				ht = zend_new_array(0);
 				uint8_t old_type = Z_TYPE_P(container);
 
 				ZVAL_ARR(container, ht);
 				if (UNEXPECTED(old_type == IS_FALSE)) {
 					GC_ADDREF(ht);
 					zend_false_to_array_deprecated();
-					if (UNEXPECTED(GC_DELREF(ht) == 0)) {
-						zend_array_destroy(ht);
+					if (UNEXPECTED(GC_DELREF(ht) != 1)) {
+						if (!GC_REFCOUNT(ht)) {
+							zend_array_destroy(ht);
+						}
 						goto return_null;
 					}
 				}
