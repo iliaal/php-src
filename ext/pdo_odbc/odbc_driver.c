@@ -236,21 +236,52 @@ static zend_long odbc_handle_doer(pdo_dbh_t *dbh, const zend_string *sql)
 		 * does not affect any rows at the data source, the call to
 		 * SQLExecDirect returns SQL_NO_DATA. */
 		row_count = 0;
-		goto out;
-	}
-
-	if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
+	} else if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
 		pdo_odbc_doer_error("SQLExecDirect");
 		goto out;
+	} else {
+		rc = SQLRowCount(stmt, &row_count);
+		if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
+			pdo_odbc_doer_error("SQLRowCount");
+			goto out;
+		}
+		if (row_count == -1) {
+			row_count = 0;
+		}
 	}
 
-	rc = SQLRowCount(stmt, &row_count);
-	if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
-		pdo_odbc_doer_error("SQLRowCount");
-		goto out;
-	}
-	if (row_count == -1) {
-		row_count = 0;
+	while (1) {
+		SQLSMALLINT col_count = 0;
+
+		rc = SQLNumResultCols(stmt, &col_count);
+		if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
+			pdo_odbc_doer_error("SQLNumResultCols");
+			row_count = -1;
+			goto out;
+		}
+		if (col_count > 0) {
+			while ((rc = SQLFetch(stmt)) == SQL_SUCCESS || rc == SQL_SUCCESS_WITH_INFO) {
+			}
+			if (rc != SQL_NO_DATA) {
+				pdo_odbc_doer_error("SQLFetch");
+				row_count = -1;
+				goto out;
+			}
+		}
+		rc = SQLMoreResults(stmt);
+		if (rc == SQL_NO_DATA) {
+			break;
+		}
+		if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
+			SQLCHAR state[6] = {0};
+			SQLGetDiagRec(SQL_HANDLE_STMT, stmt, 1, state, NULL, NULL, 0, NULL);
+			if (strcmp((char *) state, "IM001") == 0 || strcmp((char *) state, "HYC00") == 0) {
+				break;
+			}
+			pdo_odbc_doer_error("SQLMoreResults");
+			row_count = -1;
+			break;
+		}
 	}
 out:
 	SQLFreeHandle(SQL_HANDLE_STMT, stmt);
