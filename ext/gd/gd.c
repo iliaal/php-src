@@ -123,6 +123,9 @@ static void _php_image_create_from(INTERNAL_FUNCTION_PARAMETERS, int image_type,
 static void _php_image_output(INTERNAL_FUNCTION_PARAMETERS, int image_type, const char *tn);
 static gdIOCtx *create_stream_context(php_stream *stream, int close_stream);
 static gdIOCtx *create_output_context(zval *to_zval, uint32_t arg_num);
+#ifdef HAVE_GD_AVIF
+static bool php_gd_output_succeeded(gdIOCtx *ctx);
+#endif
 static int _php_image_type(zend_string *data);
 
 /*********************************************************
@@ -2081,9 +2084,10 @@ PHP_FUNCTION(imageavif)
 
 	gdImageAvifCtx(im, ctx, (int) quality, (int) speed);
 
+	bool succeeded = php_gd_output_succeeded(ctx);
 	ctx->gd_free(ctx);
 
-	RETURN_TRUE;
+	RETURN_BOOL(succeeded);
 }
 /* }}} */
 #endif /* HAVE_GD_AVIF */
@@ -4475,6 +4479,22 @@ PHP_FUNCTION(imageresolution)
 
 #define CTX_PUTC(c,ctx) ctx->putC(ctx, c)
 
+typedef struct {
+	gdIOCtx ctx;
+	size_t buf_len;
+	size_t bytes_written;
+	bool write_failed;
+	unsigned char buf[8192];
+} php_gd_stream_ctx;
+
+static void php_gd_record_write(php_gd_stream_ctx *stream_ctx, size_t expected, size_t written)
+{
+	stream_ctx->bytes_written += written;
+	if (written != expected) {
+		stream_ctx->write_failed = true;
+	}
+}
+
 static void _php_image_output_putc(struct gdIOCtx *ctx, int c) /* {{{ */
 {
 	/* without the following downcast, the write will fail
@@ -4482,12 +4502,18 @@ static void _php_image_output_putc(struct gdIOCtx *ctx, int c) /* {{{ */
 	 * big endian architectures:
 	 */
 	unsigned char ch = (unsigned char) c;
-	php_write(&ch, 1);
+	php_gd_record_write((php_gd_stream_ctx *) ctx, 1, php_write(&ch, 1));
 } /* }}} */
 
 static int _php_image_output_putbuf(struct gdIOCtx *ctx, const void* buf, int l) /* {{{ */
 {
-	return php_write((void *)buf, l);
+	if (l < 0) {
+		((php_gd_stream_ctx *) ctx)->write_failed = true;
+		return 0;
+	}
+	size_t written = php_write((void *)buf, l);
+	php_gd_record_write((php_gd_stream_ctx *) ctx, l, written);
+	return written;
 } /* }}} */
 
 static void _php_image_output_ctxfree(struct gdIOCtx *ctx) /* {{{ */
@@ -4495,19 +4521,25 @@ static void _php_image_output_ctxfree(struct gdIOCtx *ctx) /* {{{ */
 	efree(ctx);
 } /* }}} */
 
-typedef struct {
-	gdIOCtx ctx;
-	size_t buf_len;
-	unsigned char buf[8192];
-} php_gd_stream_ctx;
-
 static void _php_image_stream_flush(php_gd_stream_ctx *stream_ctx) /* {{{ */
 {
 	if (stream_ctx->buf_len) {
-		php_stream_write((php_stream *) stream_ctx->ctx.data, (char *) stream_ctx->buf, stream_ctx->buf_len);
+		size_t buf_len = stream_ctx->buf_len;
 		stream_ctx->buf_len = 0;
+		php_gd_record_write(stream_ctx, buf_len, php_stream_write((php_stream *) stream_ctx->ctx.data, (char *) stream_ctx->buf, buf_len));
 	}
 } /* }}} */
+
+#ifdef HAVE_GD_AVIF
+static bool php_gd_output_succeeded(gdIOCtx *ctx)
+{
+	php_gd_stream_ctx *stream_ctx = (php_gd_stream_ctx *) ctx;
+	if (ctx->data) {
+		_php_image_stream_flush(stream_ctx);
+	}
+	return stream_ctx->bytes_written > 0 && !stream_ctx->write_failed;
+}
+#endif
 
 static void _php_image_stream_putc(struct gdIOCtx *ctx, int c) /* {{{ */ {
 	php_gd_stream_ctx *stream_ctx = (php_gd_stream_ctx *) ctx;
@@ -4521,7 +4553,13 @@ static int _php_image_stream_putbuf(struct gdIOCtx *ctx, const void* buf, int l)
 {
 	php_stream * stream = (php_stream *)ctx->data;
 	_php_image_stream_flush((php_gd_stream_ctx *) ctx);
-	return php_stream_write(stream, (void *)buf, l);
+	if (l < 0) {
+		((php_gd_stream_ctx *) ctx)->write_failed = true;
+		return 0;
+	}
+	size_t written = php_stream_write(stream, (void *)buf, l);
+	php_gd_record_write((php_gd_stream_ctx *) ctx, l, written);
+	return written;
 } /* }}} */
 
 static void _php_image_stream_ctxfree(struct gdIOCtx *ctx) /* {{{ */
@@ -4591,7 +4629,7 @@ static gdIOCtx *create_output_context(zval *to_zval, uint32_t arg_num) {
 
 		ctx = create_stream_context(stream, close_stream);
 	} else {
-		ctx = ecalloc(1, sizeof(gdIOCtx));
+		ctx = ecalloc(1, sizeof(php_gd_stream_ctx));
 
 		ctx->putC = _php_image_output_putc;
 		ctx->putBuf = _php_image_output_putbuf;
