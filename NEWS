@@ -1,6 +1,9 @@
 PHP                                                                        NEWS
 |||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||
 ?? ??? ????, PHP 8.5.16
+- PDO_DBLIB:
+  . Fixed fetching a uniqueidentifier column that is shorter than 16 bytes.
+    (Ilia Alshanetsky)
 
 
 14 Jan 2027, PHP 8.5.15
