@@ -282,9 +282,9 @@ try_again:
 		}
 		return SUCCESS;
 	case IS_RESOURCE:
-		zend_use_resource_as_offset(offset);
 		key->key = NULL;
 		key->h = Z_RES_P(offset)->handle;
+		zend_use_resource_as_offset(offset);
 		break;
 	case IS_DOUBLE:
 		key->key = NULL;
