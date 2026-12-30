@@ -426,6 +426,46 @@ static zend_long php_session_gc(bool immediate)
 	return sessions_deleted;
 }
 
+static bool php_session_handler_changed(const ps_module *mod, uint32_t generation)
+{
+	return PS(session_status) != php_session_active || PS(mod) != mod || PS(session_generation) != generation;
+}
+
+static void php_session_discard_changed_session(void)
+{
+	PS(session_status) = php_session_none;
+	if (PS(mod_data) && PS(mod) != &ps_mod_user) {
+		PS(mod)->s_close(&PS(mod_data));
+	} else if (PS(mod_data) && PS(mod_user_is_open) && PS(default_mod) && PS(default_mod) != &ps_mod_user) {
+		PS(default_mod)->s_close(&PS(mod_data));
+	}
+	PS(mod_data) = NULL;
+	PS(mod_user_implemented) = false;
+	PS(mod_user_is_open) = false;
+	PS(session_status) = php_session_none;
+}
+
+static zend_result php_session_initialize_changed(void)
+{
+	php_session_discard_changed_session();
+	if (!EG(exception)) {
+		php_error_docref(NULL, E_WARNING, "Session cannot be initialized because the save handler closed or replaced the session");
+	}
+	return FAILURE;
+}
+
+static bool php_session_regenerate_changed(const ps_module *mod, uint32_t generation, bool require_id)
+{
+	if (!php_session_handler_changed(mod, generation) && (!require_id || PS(id))) {
+		return false;
+	}
+	php_session_discard_changed_session();
+	if (!EG(exception)) {
+		php_error_docref(NULL, E_WARNING, "Session ID cannot be regenerated because the save handler closed the session");
+	}
+	return true;
+}
+
 static zend_result php_session_initialize(void)
 {
 	zend_string *val = NULL;
@@ -439,6 +479,9 @@ static zend_result php_session_initialize(void)
 		return FAILURE;
 	}
 
+	const ps_module *mod = PS(mod);
+	uint32_t generation = ++PS(session_generation);
+
 	if (!PS(serializer)) {
 		PS(session_status) = php_session_disabled;
 		php_error_docref(NULL, E_WARNING, "No session serializer chosen - failed to initialize session");
@@ -448,6 +491,9 @@ static zend_result php_session_initialize(void)
 	/* Open session handler first */
 	const zend_result open_status = PS(mod)->s_open(&PS(mod_data), PS(save_path), PS(session_name));
 	/* NOTE: PS(mod_data) might be null if the session is a custom userland session handler */
+	if (php_session_handler_changed(mod, generation)) {
+		return php_session_initialize_changed();
+	}
 	if (open_status == FAILURE) {
 		php_session_abort();
 		if (!EG(exception)) {
@@ -462,7 +508,14 @@ static zend_result php_session_initialize(void)
 			zend_string_release_ex(PS(id), false);
 			PS(id) = NULL;
 		}
-		PS(id) = PS(mod)->s_create_sid(&PS(mod_data));
+		zend_string *id = PS(mod)->s_create_sid(&PS(mod_data));
+		if (php_session_handler_changed(mod, generation)) {
+			if (id) {
+				zend_string_release_ex(id, false);
+			}
+			return php_session_initialize_changed();
+		}
+		PS(id) = id;
 		if (!PS(id)) {
 			php_session_abort();
 			if (!EG(exception)) {
@@ -474,12 +527,24 @@ static zend_result php_session_initialize(void)
 		if (PS(use_cookies)) {
 			PS(send_cookie) = true;
 		}
-	} else if (PS(use_strict_mode) && PS(mod)->s_validate_sid &&
-		PS(mod)->s_validate_sid(&PS(mod_data), PS(id)) == FAILURE
-	) {
+	} else if (PS(use_strict_mode) && PS(mod)->s_validate_sid) {
+		zend_result validate_status = PS(mod)->s_validate_sid(&PS(mod_data), PS(id));
+		if (php_session_handler_changed(mod, generation) || !PS(id)) {
+			return php_session_initialize_changed();
+		}
+		if (validate_status != FAILURE) {
+			goto id_ready;
+		}
 		zend_string_release_ex(PS(id), false);
 		PS(id) = NULL;
-		PS(id) = PS(mod)->s_create_sid(&PS(mod_data));
+		zend_string *id = PS(mod)->s_create_sid(&PS(mod_data));
+		if (php_session_handler_changed(mod, generation)) {
+			if (id) {
+				zend_string_release_ex(id, false);
+			}
+			return php_session_initialize_changed();
+		}
+		PS(id) = id;
 		if (!PS(id)) {
 			php_session_abort();
 			if (!EG(exception)) {
@@ -493,14 +558,28 @@ static zend_result php_session_initialize(void)
 		}
 	}
 
+id_ready:
 	if (php_session_reset_id() == FAILURE) {
+		if (php_session_handler_changed(mod, generation)) {
+			return php_session_initialize_changed();
+		}
 		php_session_abort();
 		return FAILURE;
+	}
+	if (php_session_handler_changed(mod, generation) || !PS(id)) {
+		return php_session_initialize_changed();
 	}
 
 	/* Read data */
 	php_session_track_init();
-	if (PS(mod)->s_read(&PS(mod_data), PS(id), &val, PS(gc_maxlifetime)) == FAILURE) {
+	zend_result read_status = PS(mod)->s_read(&PS(mod_data), PS(id), &val, PS(gc_maxlifetime));
+	if (php_session_handler_changed(mod, generation) || !PS(id)) {
+		if (val) {
+			zend_string_release_ex(val, false);
+		}
+		return php_session_initialize_changed();
+	}
+	if (read_status == FAILURE) {
 		php_session_abort();
 		/* FYI: Some broken save handlers return FAILURE for non-existent session ID, this is incorrect */
 		if (!EG(exception)) {
@@ -511,6 +590,12 @@ static zend_result php_session_initialize(void)
 
 	/* GC must be done after read */
 	php_session_gc(false);
+	if (php_session_handler_changed(mod, generation) || !PS(id)) {
+		if (val) {
+			zend_string_release_ex(val, false);
+		}
+		return php_session_initialize_changed();
+	}
 
 	if (PS(session_vars)) {
 		zend_string_release_ex(PS(session_vars), false);
@@ -521,8 +606,14 @@ static zend_result php_session_initialize(void)
 		if (PS(lazy_write) && !is_new_id) {
 			PS(session_vars) = zend_string_copy(val);
 		}
-		php_session_decode(val);
+		zend_result decode_status = php_session_decode(val);
 		zend_string_release_ex(val, false);
+		if (decode_status == FAILURE) {
+			return FAILURE;
+		}
+		if (php_session_handler_changed(mod, generation) || !PS(id)) {
+			return php_session_initialize_changed();
+		}
 	}
 
 	php_session_cleanup_filename();
@@ -2469,9 +2560,16 @@ PHP_FUNCTION(session_regenerate_id)
 		RETURN_FALSE;
 	}
 
+	const ps_module *mod = PS(mod);
+	uint32_t generation = ++PS(session_generation);
+
 	/* Process old session data */
 	if (del_ses) {
-		if (PS(mod)->s_destroy(&PS(mod_data), PS(id)) == FAILURE) {
+		zend_result destroy_status = PS(mod)->s_destroy(&PS(mod_data), PS(id));
+		if (php_session_regenerate_changed(mod, generation, true)) {
+			RETURN_FALSE;
+		}
+		if (destroy_status == FAILURE) {
 			PS(mod)->s_close(&PS(mod_data));
 			PS(session_status) = php_session_none;
 			if (!EG(exception)) {
@@ -2481,6 +2579,13 @@ PHP_FUNCTION(session_regenerate_id)
 		}
 	} else {
 		zend_string *old_session_data = php_session_encode();
+		if (php_session_handler_changed(mod, generation) || !PS(id)) {
+			if (old_session_data) {
+				zend_string_release_ex(old_session_data, false);
+			}
+			php_session_regenerate_changed(mod, generation, true);
+			RETURN_FALSE;
+		}
 		/* If we have no data we must destroy the related session ID */
 		if (UNEXPECTED(old_session_data == NULL)) {
 			PS(mod)->s_close(&PS(mod_data));
@@ -2490,6 +2595,9 @@ PHP_FUNCTION(session_regenerate_id)
 
 		zend_result ret = PS(mod)->s_write(&PS(mod_data), PS(id), old_session_data, PS(gc_maxlifetime));
 		zend_string_release_ex(old_session_data, false);
+		if (php_session_regenerate_changed(mod, generation, true)) {
+			RETURN_FALSE;
+		}
 
 		if (ret == FAILURE) {
 			PS(mod)->s_close(&PS(mod_data));
@@ -2501,8 +2609,7 @@ PHP_FUNCTION(session_regenerate_id)
 
 	PS(mod)->s_close(&PS(mod_data));
 
-	if (PS(session_status) != php_session_active) {
-		php_error_docref(NULL, E_WARNING, "Session ID cannot be regenerated because the save handler closed the session");
+	if (php_session_regenerate_changed(mod, generation, true)) {
 		RETURN_FALSE;
 	}
 
@@ -2517,6 +2624,9 @@ PHP_FUNCTION(session_regenerate_id)
 	/* Open session handler first */
 	const zend_result open_status = PS(mod)->s_open(&PS(mod_data), PS(save_path), PS(session_name));
 	/* NOTE: PS(mod_data) might be null if the session is a custom userland session handler */
+	if (php_session_regenerate_changed(mod, generation, false)) {
+		RETURN_FALSE;
+	}
 	if (open_status == FAILURE) {
 		PS(session_status) = php_session_none;
 		if (!EG(exception)) {
@@ -2525,7 +2635,15 @@ PHP_FUNCTION(session_regenerate_id)
 		RETURN_THROWS();
 	}
 
-	PS(id) = PS(mod)->s_create_sid(&PS(mod_data));
+	zend_string *new_id = PS(mod)->s_create_sid(&PS(mod_data));
+	if (php_session_handler_changed(mod, generation)) {
+		if (new_id) {
+			zend_string_release_ex(new_id, false);
+		}
+		php_session_regenerate_changed(mod, generation, false);
+		RETURN_FALSE;
+	}
+	PS(id) = new_id;
 	if (!PS(id)) {
 		PS(session_status) = php_session_none;
 		if (!EG(exception)) {
@@ -2537,10 +2655,25 @@ PHP_FUNCTION(session_regenerate_id)
 		if ((!PS(mod_user_implemented) && PS(mod)->s_validate_sid) || !Z_ISUNDEF(PS(mod_user_names).ps_validate_sid)) {
 			int limit = 3;
 			/* Try to generate non-existing ID */
-			while (limit-- && PS(mod)->s_validate_sid(&PS(mod_data), PS(id)) == SUCCESS) {
+			while (limit--) {
+				zend_result validate_status = PS(mod)->s_validate_sid(&PS(mod_data), PS(id));
+				if (php_session_regenerate_changed(mod, generation, true)) {
+					RETURN_FALSE;
+				}
+				if (validate_status != SUCCESS) {
+					break;
+				}
 				zend_string_release_ex(PS(id), false);
 				PS(id) = NULL;
-				PS(id) = PS(mod)->s_create_sid(&PS(mod_data));
+				zend_string *id = PS(mod)->s_create_sid(&PS(mod_data));
+				if (php_session_handler_changed(mod, generation)) {
+					if (id) {
+						zend_string_release_ex(id, false);
+					}
+					php_session_regenerate_changed(mod, generation, false);
+					RETURN_FALSE;
+				}
+				PS(id) = id;
 				if (!PS(id)) {
 					PS(mod)->s_close(&PS(mod_data));
 					PS(session_status) = php_session_none;
@@ -2555,7 +2688,15 @@ PHP_FUNCTION(session_regenerate_id)
 	}
 	/* Read is required to make new session data at this point. */
 	zend_string *data = NULL;
-	if (PS(mod)->s_read(&PS(mod_data), PS(id), &data, PS(gc_maxlifetime)) == FAILURE) {
+	zend_result read_status = PS(mod)->s_read(&PS(mod_data), PS(id), &data, PS(gc_maxlifetime));
+	if (php_session_handler_changed(mod, generation) || !PS(id)) {
+		if (data) {
+			zend_string_release_ex(data, false);
+		}
+		php_session_regenerate_changed(mod, generation, true);
+		RETURN_FALSE;
+	}
+	if (read_status == FAILURE) {
 		PS(mod)->s_close(&PS(mod_data));
 		PS(session_status) = php_session_none;
 		if (!EG(exception)) {
