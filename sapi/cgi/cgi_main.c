@@ -2236,6 +2236,9 @@ parent_loop_end:
 						if (comma) {
 							warmup_repeats = atoi(php_optarg);
 							repeats = atoi(comma + 1);
+							if (warmup_repeats < 0) {
+								warmup_repeats = 0;
+							}
 #ifdef HAVE_VALGRIND
 							if (warmup_repeats > 0) {
 								CALLGRIND_STOP_INSTRUMENTATION;
