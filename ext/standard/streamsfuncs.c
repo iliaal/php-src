@@ -879,6 +879,10 @@ PHP_FUNCTION(stream_select)
 static void user_space_stream_notifier(php_stream_context *context, int notifycode, int severity,
 		char *xmsg, int xcode, size_t bytes_sofar, size_t bytes_max, void * ptr)
 {
+	if (EG(exception)) {
+		return;
+	}
+
 	zval *callback = &context->notifier->ptr;
 	zval retval;
 	zval zvs[6];

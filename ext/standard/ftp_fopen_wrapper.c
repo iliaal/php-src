@@ -83,7 +83,13 @@ typedef struct _php_ftp_dirstream_data {
 static inline int get_ftp_result(php_stream *stream, char *buffer, size_t buffer_size)
 {
 	buffer[0] = '\0'; /* in case read fails to read anything */
+	if (EG(exception)) {
+		return 0;
+	}
 	while (php_stream_gets(stream, buffer, buffer_size-1)) {
+		if (EG(exception)) {
+			return 0;
+		}
 		if (isdigit((unsigned char)buffer[0]) && isdigit((unsigned char)buffer[1]) &&
 			isdigit((unsigned char)buffer[2]) && buffer[3] == ' ') {
 			return strtol(buffer, NULL, 10);
@@ -167,6 +173,9 @@ static php_stream *php_ftp_fopen_connect(php_stream_wrapper *wrapper, const char
 
 	php_stream_context_set(stream, context);
 	php_stream_notify_info(context, PHP_STREAM_NOTIFY_CONNECT, NULL, 0);
+	if (EG(exception)) {
+		goto connect_errexit;
+	}
 
 	/* Start talking to ftp server */
 	result = GET_FTP_RESULT(stream);
@@ -263,6 +272,9 @@ static php_stream *php_ftp_fopen_connect(php_stream_wrapper *wrapper, const char
 	/* if a password is required, send it */
 	if (result >= 300 && result <= 399) {
 		php_stream_notify_info(context, PHP_STREAM_NOTIFY_AUTH_REQUIRED, tmp_line, 0);
+		if (EG(exception)) {
+			goto connect_errexit;
+		}
 
 		if (resource->pass != NULL) {
 			ZSTR_LEN(resource->pass) = php_raw_url_decode(ZSTR_VAL(resource->pass), ZSTR_LEN(resource->pass));
@@ -289,7 +301,7 @@ static php_stream *php_ftp_fopen_connect(php_stream_wrapper *wrapper, const char
 			php_stream_notify_info(context, PHP_STREAM_NOTIFY_AUTH_RESULT, tmp_line, result);
 		}
 	}
-	if (result > 299 || result < 200) {
+	if (EG(exception) || result > 299 || result < 200) {
 		goto connect_errexit;
 	}
 
@@ -496,6 +508,10 @@ php_stream * php_stream_url_wrap_ftp(php_stream_wrapper *wrapper, const char *pa
 			sizestr++;
 			file_size = atoi(sizestr);
 			php_stream_notify_file_size(context, file_size, tmp_line, result);
+			if (EG(exception)) {
+				tmp_line[0]='\0';
+				goto errexit;
+			}
 		}
 	} else if (read_write == 2) {
 		/* when writing file (but not appending), it must NOT exist, unless a context option exists which allows it */
@@ -517,6 +533,11 @@ php_stream * php_stream_url_wrap_ftp(php_stream_wrapper *wrapper, const char *pa
 				goto errexit;
 			}
 		}
+	}
+
+	if (EG(exception)) {
+		tmp_line[0]='\0';
+		goto errexit;
 	}
 
 	/* set up the passive connection */
@@ -576,6 +597,12 @@ php_stream * php_stream_url_wrap_ftp(php_stream_wrapper *wrapper, const char *pa
 
 	php_stream_context_set(datastream, context);
 	php_stream_notify_progress_init(context, 0, file_size);
+	if (EG(exception)) {
+		php_stream_close(datastream);
+		datastream = NULL;
+		tmp_line[0]='\0';
+		goto errexit;
+	}
 
 	if (use_ssl_on_data && (php_stream_xport_crypto_setup(datastream,
 			STREAM_CRYPTO_METHOD_SSLv23_CLIENT, NULL) < 0 ||
@@ -716,6 +743,10 @@ static php_stream * php_stream_ftp_opendir(php_stream_wrapper *wrapper, const ch
 
 	// tmp_line isn't relevant after the php_fopen_do_pasv().
 	tmp_line[0] = '\0';
+
+	if (EG(exception)) {
+		goto opendir_errexit;
+	}
 
 	/* set up the passive connection */
 	portno = php_fopen_do_pasv(stream, ip, sizeof(ip), &hoststart);
@@ -913,14 +944,14 @@ static int php_stream_ftp_unlink(php_stream_wrapper *wrapper, const char *url, i
 
 	stream = php_ftp_fopen_connect(wrapper, url, "r", 0, NULL, context, NULL, &resource, NULL, NULL);
 	if (!stream) {
-		if (options & REPORT_ERRORS) {
+		if (!EG(exception) && (options & REPORT_ERRORS)) {
 			php_error_docref(NULL, E_WARNING, "Unable to connect to %s", url);
 		}
 		goto unlink_errexit;
 	}
 
 	if (resource->path == NULL) {
-		if (options & REPORT_ERRORS) {
+		if (!EG(exception) && (options & REPORT_ERRORS)) {
 			php_error_docref(NULL, E_WARNING, "Invalid path provided in %s", url);
 		}
 		goto unlink_errexit;
@@ -931,7 +962,7 @@ static int php_stream_ftp_unlink(php_stream_wrapper *wrapper, const char *url, i
 
 	result = GET_FTP_RESULT(stream);
 	if (result < 200 || result > 299) {
-		if (options & REPORT_ERRORS) {
+		if (!EG(exception) && (options & REPORT_ERRORS)) {
 			php_error_docref(NULL, E_WARNING, "Error Deleting file: %s", tmp_line);
 		}
 		goto unlink_errexit;
@@ -983,7 +1014,7 @@ static int php_stream_ftp_rename(php_stream_wrapper *wrapper, const char *url_fr
 
 	stream = php_ftp_fopen_connect(wrapper, url_from, "r", 0, NULL, context, NULL, NULL, NULL, NULL);
 	if (!stream) {
-		if (options & REPORT_ERRORS) {
+		if (!EG(exception) && (options & REPORT_ERRORS)) {
 			php_error_docref(NULL, E_WARNING, "Unable to connect to %s", ZSTR_VAL(resource_from->host));
 		}
 		goto rename_errexit;
@@ -994,7 +1025,7 @@ static int php_stream_ftp_rename(php_stream_wrapper *wrapper, const char *url_fr
 
 	result = GET_FTP_RESULT(stream);
 	if (result < 300 || result > 399) {
-		if (options & REPORT_ERRORS) {
+		if (!EG(exception) && (options & REPORT_ERRORS)) {
 			php_error_docref(NULL, E_WARNING, "Error Renaming file: %s", tmp_line);
 		}
 		goto rename_errexit;
@@ -1005,7 +1036,7 @@ static int php_stream_ftp_rename(php_stream_wrapper *wrapper, const char *url_fr
 
 	result = GET_FTP_RESULT(stream);
 	if (result < 200 || result > 299) {
-		if (options & REPORT_ERRORS) {
+		if (!EG(exception) && (options & REPORT_ERRORS)) {
 			php_error_docref(NULL, E_WARNING, "Error Renaming file: %s", tmp_line);
 		}
 		goto rename_errexit;
@@ -1040,14 +1071,14 @@ static int php_stream_ftp_mkdir(php_stream_wrapper *wrapper, const char *url, in
 
 	stream = php_ftp_fopen_connect(wrapper, url, "r", 0, NULL, context, NULL, &resource, NULL, NULL);
 	if (!stream) {
-		if (options & REPORT_ERRORS) {
+		if (!EG(exception) && (options & REPORT_ERRORS)) {
 			php_error_docref(NULL, E_WARNING, "Unable to connect to %s", url);
 		}
 		goto mkdir_errexit;
 	}
 
 	if (resource->path == NULL) {
-		if (options & REPORT_ERRORS) {
+		if (!EG(exception) && (options & REPORT_ERRORS)) {
 			php_error_docref(NULL, E_WARNING, "Invalid path provided in %s", url);
 		}
 		goto mkdir_errexit;
@@ -1088,7 +1119,7 @@ static int php_stream_ftp_mkdir(php_stream_wrapper *wrapper, const char *url, in
 					php_stream_printf(stream, "MKD %s\r\n", buf);
 					result = GET_FTP_RESULT(stream);
 					if (result < 200 || result > 299) {
-						if (options & REPORT_ERRORS) {
+						if (!EG(exception) && (options & REPORT_ERRORS)) {
 							php_error_docref(NULL, E_WARNING, "%s", tmp_line);
 						}
 						break;
@@ -1132,14 +1163,14 @@ static int php_stream_ftp_rmdir(php_stream_wrapper *wrapper, const char *url, in
 
 	stream = php_ftp_fopen_connect(wrapper, url, "r", 0, NULL, context, NULL, &resource, NULL, NULL);
 	if (!stream) {
-		if (options & REPORT_ERRORS) {
+		if (!EG(exception) && (options & REPORT_ERRORS)) {
 			php_error_docref(NULL, E_WARNING, "Unable to connect to %s", url);
 		}
 		goto rmdir_errexit;
 	}
 
 	if (resource->path == NULL) {
-		if (options & REPORT_ERRORS) {
+		if (!EG(exception) && (options & REPORT_ERRORS)) {
 			php_error_docref(NULL, E_WARNING, "Invalid path provided in %s", url);
 		}
 		goto rmdir_errexit;
@@ -1149,7 +1180,7 @@ static int php_stream_ftp_rmdir(php_stream_wrapper *wrapper, const char *url, in
 	result = GET_FTP_RESULT(stream);
 
 	if (result < 200 || result > 299) {
-		if (options & REPORT_ERRORS) {
+		if (!EG(exception) && (options & REPORT_ERRORS)) {
 			php_error_docref(NULL, E_WARNING, "%s", tmp_line);
 		}
 		goto rmdir_errexit;
