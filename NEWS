@@ -3,6 +3,9 @@ PHP                                                                        NEWS
 ?? ??? ????, PHP 8.4.30
 
 - Core:
+  . Fixed iterator corruption when an ArrayIterator first wrote to a
+    large empty array, such as an empty array_diff() result.
+    (Ilia Alshanetsky)
   . Fixed crash on memory limit error before a function saved its current
     opline. (Jorg Sowa)
   . Fixed bug GH-24777 (cached chunks are not reused for large allocations).

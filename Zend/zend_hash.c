@@ -249,7 +249,7 @@ static zend_always_inline zend_result zend_hash_real_finit_mixed_ex(HashTable *h
 	}
 	ht->nTableMask = HT_SIZE_TO_MASK(nSize);
 	HT_SET_DATA_ADDR(ht, data);
-	HT_FLAGS(ht) = HASH_FLAG_STATIC_KEYS;
+	ht->u.v.flags = HASH_FLAG_STATIC_KEYS;
 	HT_HASH_RESET(ht);
 
 	return SUCCESS;
