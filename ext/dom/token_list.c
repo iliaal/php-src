@@ -124,12 +124,18 @@ static zend_always_inline xmlNode *dom_token_list_get_element(dom_token_list_obj
 static zend_always_inline const xmlAttr *dom_token_list_get_attr(dom_token_list_object *intern)
 {
 	const xmlNode *element_node = dom_token_list_get_element(intern);
+	if (UNEXPECTED(element_node == NULL)) {
+		return NULL;
+	}
 	return xmlHasNsProp(element_node, BAD_CAST "class", NULL);
 }
 
 /* https://dom.spec.whatwg.org/#concept-dtl-update */
 static void dom_token_list_update(dom_token_list_object *intern)
 {
+	if (UNEXPECTED(dom_token_list_get_element(intern) == NULL)) {
+		return;
+	}
 	const xmlAttr *attr = dom_token_list_get_attr(intern);
 	HashTable *token_set = TOKEN_LIST_GET_SET(intern);
 
@@ -179,6 +185,17 @@ static void dom_token_list_update_set(dom_token_list_object *intern, HashTable *
 
 static void dom_token_list_ensure_set_up_to_date(dom_token_list_object *intern)
 {
+	if (UNEXPECTED(dom_token_list_get_element(intern) == NULL)) {
+		HashTable *token_set = TOKEN_LIST_GET_SET(intern);
+		if (intern->cached_string != NULL || zend_hash_num_elements(token_set) != 0) {
+			php_libxml_invalidate_cache_tag(&intern->cache_tag);
+			efree(intern->cached_string);
+			intern->cached_string = NULL;
+			zend_hash_destroy(token_set);
+			zend_hash_init(token_set, 0, NULL, NULL, false);
+		}
+		return;
+	}
 	bool should_free;
 	const xmlAttr *attr = dom_token_list_get_attr(intern);
 	xmlChar *value = dom_token_list_get_class_value(attr, &should_free);
@@ -382,7 +399,11 @@ zend_result dom_token_list_value_write(dom_object *obj, zval *newval)
 		zend_value_error("Value must not contain any null bytes");
 		return FAILURE;
 	}
-	dom_set_attribute_value(dom_token_list_get_element(intern), NULL, BAD_CAST "class", BAD_CAST Z_STRVAL_P(newval));
+	xmlNode *element = dom_token_list_get_element(intern);
+	if (UNEXPECTED(element == NULL)) {
+		return SUCCESS;
+	}
+	dom_set_attribute_value(element, NULL, BAD_CAST "class", BAD_CAST Z_STRVAL_P(newval));
 	/* Note: we don't update the set here, the set is always lazily updated for performance reasons. */
 	return SUCCESS;
 }
@@ -524,6 +545,9 @@ PHP_METHOD(Dom_TokenList, toggle)
 	/* 3. If this’s token set[token] exists, then: */
 	dom_token_list_object *intern = TOKEN_LIST_GET_INTERNAL();
 	dom_token_list_ensure_set_up_to_date(intern);
+	if (UNEXPECTED(dom_token_list_get_element(intern) == NULL)) {
+		RETURN_FALSE;
+	}
 	HashTable *token_set = TOKEN_LIST_GET_SET(intern);
 	zval *found_token = zend_hash_find(token_set, token);
 	if (found_token != NULL) {
@@ -668,7 +692,7 @@ static void dom_token_list_it_get_current_key(zend_object_iterator *iter, zval *
 		HashPosition pos;
 		HashTable *token_set = TOKEN_LIST_GET_SET(object);
 		zend_hash_internal_pointer_reset_ex(token_set, &pos);
-		while (pos != iterator->pos) {
+		while (pos != iterator->pos && pos < token_set->nNumUsed) {
 			iter->index++;
 			zend_hash_move_forward_ex(token_set, &pos);
 		}
