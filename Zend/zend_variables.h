@@ -78,6 +78,7 @@ static zend_always_inline void zval_ptr_dtor_str(zval *zval_ptr)
 
 ZEND_API void zval_ptr_dtor(zval *zval_ptr);
 ZEND_API void zval_ptr_safe_dtor(zval *zval_ptr);
+ZEND_API bool zval_replace_value(zval *zv, zval *new_value);
 ZEND_API void zval_internal_ptr_dtor(zval *zvalue);
 
 ZEND_API void zval_add_ref(zval *p);
