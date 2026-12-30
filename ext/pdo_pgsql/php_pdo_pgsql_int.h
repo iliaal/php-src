@@ -78,6 +78,7 @@ struct pdo_pgsql_stmt {
 
 typedef struct {
 	Oid     oid;
+	zend_string *value;
 } pdo_pgsql_bound_param;
 
 extern const pdo_driver_t pdo_pgsql_driver;
