@@ -163,7 +163,8 @@ typedef struct {
 	SQLULEN precision;
 	char *outbuf;
 	unsigned is_unicode:1;
-	unsigned _spare:31;
+	unsigned executed:1;
+	unsigned _spare:30;
 } pdo_odbc_param;
 
 extern const pdo_driver_t pdo_odbc_driver;
