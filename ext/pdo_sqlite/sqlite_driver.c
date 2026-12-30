@@ -179,6 +179,15 @@ static void sqlite_handle_closer(pdo_dbh_t *dbh) /* {{{ */
 }
 /* }}} */
 
+bool pdo_sqlite_check_authorizer(pdo_sqlite_db_handle *H)
+{
+	if (H->in_authorizer) {
+		zend_throw_error(NULL, "Cannot modify a PDO SQLite connection inside its authorizer callback");
+		return false;
+	}
+	return true;
+}
+
 static bool sqlite_handle_preparer(pdo_dbh_t *dbh, zend_string *sql, pdo_stmt_t *stmt, zval *driver_options)
 {
 	pdo_sqlite_db_handle *H = (pdo_sqlite_db_handle *)dbh->driver_data;
@@ -190,6 +199,10 @@ static bool sqlite_handle_preparer(pdo_dbh_t *dbh, zend_string *sql, pdo_stmt_t 
 	stmt->driver_data = S;
 	stmt->methods = &sqlite_stmt_methods;
 	stmt->supports_placeholders = PDO_PLACEHOLDER_POSITIONAL|PDO_PLACEHOLDER_NAMED;
+
+	if (!pdo_sqlite_check_authorizer(H)) {
+		return false;
+	}
 
 	if (PDO_CURSOR_FWDONLY != pdo_attr_lval(driver_options, PDO_ATTR_CURSOR, PDO_CURSOR_FWDONLY)) {
 		H->einfo.errcode = SQLITE_ERROR;
@@ -211,6 +224,9 @@ static zend_long sqlite_handle_doer(pdo_dbh_t *dbh, const zend_string *sql)
 {
 	pdo_sqlite_db_handle *H = (pdo_sqlite_db_handle *)dbh->driver_data;
 
+	if (!pdo_sqlite_check_authorizer(H)) {
+		return -1;
+	}
 	if (sqlite3_exec(H->db, ZSTR_VAL(sql), NULL, NULL, NULL) != SQLITE_OK) {
 		pdo_sqlite_error(dbh);
 		return -1;
@@ -258,6 +274,9 @@ static bool sqlite_handle_begin(pdo_dbh_t *dbh)
 {
 	pdo_sqlite_db_handle *H = (pdo_sqlite_db_handle *)dbh->driver_data;
 
+	if (!pdo_sqlite_check_authorizer(H)) {
+		return false;
+	}
 	const char *begin_statement = "BEGIN";
 	switch (H->transaction_mode) {
 		case PDO_SQLITE_TRANSACTION_MODE_DEFERRED:
@@ -282,6 +301,9 @@ static bool sqlite_handle_commit(pdo_dbh_t *dbh)
 {
 	pdo_sqlite_db_handle *H = (pdo_sqlite_db_handle *)dbh->driver_data;
 
+	if (!pdo_sqlite_check_authorizer(H)) {
+		return false;
+	}
 	if (sqlite3_exec(H->db, "COMMIT", NULL, NULL, NULL) != SQLITE_OK) {
 		pdo_sqlite_error(dbh);
 		return false;
@@ -293,6 +315,9 @@ static bool sqlite_handle_rollback(pdo_dbh_t *dbh)
 {
 	pdo_sqlite_db_handle *H = (pdo_sqlite_db_handle *)dbh->driver_data;
 
+	if (!pdo_sqlite_check_authorizer(H)) {
+		return false;
+	}
 	if (sqlite3_exec(H->db, "ROLLBACK", NULL, NULL, NULL) != SQLITE_OK) {
 		pdo_sqlite_error(dbh);
 		return false;
@@ -334,6 +359,11 @@ static bool pdo_sqlite_set_attr(pdo_dbh_t *dbh, zend_long attr, zval *val)
 	pdo_sqlite_db_handle *H = (pdo_sqlite_db_handle *)dbh->driver_data;
 	zend_long lval;
 
+	if ((attr == PDO_ATTR_TIMEOUT || attr == PDO_SQLITE_ATTR_EXTENDED_RESULT_CODES
+			|| attr == PDO_SQLITE_ATTR_TRANSACTION_MODE)
+			&& !pdo_sqlite_check_authorizer(H)) {
+		return false;
+	}
 	switch (attr) {
 		case PDO_ATTR_TIMEOUT:
 			if (!pdo_get_long_param(&lval, val)) {
@@ -574,6 +604,9 @@ void pdo_sqlite_create_function_internal(INTERNAL_FUNCTION_PARAMETERS)
 	PDO_CONSTRUCT_CHECK_WITH_CLEANUP(error);
 
 	H = (pdo_sqlite_db_handle *)dbh->driver_data;
+	if (!pdo_sqlite_check_authorizer(H)) {
+		goto error;
+	}
 
 	func = (struct pdo_sqlite_func*)ecalloc(1, sizeof(*func));
 
@@ -631,6 +664,9 @@ void pdo_sqlite_create_aggregate_internal(INTERNAL_FUNCTION_PARAMETERS)
 	PDO_CONSTRUCT_CHECK_WITH_CLEANUP(error);
 
 	H = (pdo_sqlite_db_handle *)dbh->driver_data;
+	if (!pdo_sqlite_check_authorizer(H)) {
+		goto error;
+	}
 
 	func = (struct pdo_sqlite_func*)ecalloc(1, sizeof(*func));
 
@@ -702,6 +738,9 @@ void pdo_sqlite_create_collation_internal(INTERNAL_FUNCTION_PARAMETERS, pdo_sqli
 	PDO_CONSTRUCT_CHECK_WITH_CLEANUP(cleanup_fcc);
 
 	H = (pdo_sqlite_db_handle *)dbh->driver_data;
+	if (!pdo_sqlite_check_authorizer(H)) {
+		goto cleanup_fcc;
+	}
 
 	collation = (struct pdo_sqlite_collation*)ecalloc(1, sizeof(*collation));
 
@@ -876,7 +915,21 @@ static int authorizer(void *autharg, int access_type, const char *arg1, const ch
 
 	int authreturn = SQLITE_DENY;
 
+	bool bailout = false;
+	db_obj->in_authorizer++;
+	zend_try {
 	zend_call_known_fcc(&db_obj->authorizer_fcc, &retval, /* argc */ 5, argv, /* named_params */ NULL);
+	} zend_catch {
+		bailout = true;
+	} zend_end_try();
+	if (bailout) {
+		db_obj->in_authorizer--;
+		zval_ptr_dtor(&argv[1]);
+		zval_ptr_dtor(&argv[2]);
+		zval_ptr_dtor(&argv[3]);
+		zval_ptr_dtor(&argv[4]);
+		zend_bailout();
+	}
 	if (Z_ISUNDEF(retval)) {
 		ZEND_ASSERT(EG(exception));
 	} else {
@@ -903,6 +956,7 @@ static int authorizer(void *autharg, int access_type, const char *arg1, const ch
 	zval_ptr_dtor(&argv[2]);
 	zval_ptr_dtor(&argv[3]);
 	zval_ptr_dtor(&argv[4]);
+	db_obj->in_authorizer--;
 
 	return authreturn;
 }
