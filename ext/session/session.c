@@ -41,6 +41,7 @@
 #include "ext/standard/url_scanner_ex.h"
 #include "ext/standard/info.h"
 #include "zend_smart_str.h"
+#include "zend_exceptions.h"
 #include "ext/standard/url.h"
 #include "ext/standard/basic_functions.h"
 #include "ext/standard/head.h"
@@ -515,6 +516,20 @@ static zend_result php_session_initialize(void) /* {{{ */
 
 	/* GC must be done after read */
 	php_session_gc(0);
+	if (EG(exception)) {
+		zend_object *exception = EG(exception);
+		EG(exception) = NULL;
+		if (val) {
+			zend_string_release_ex(val, 0);
+		}
+		php_session_abort();
+		if (EG(exception)) {
+			zend_exception_set_previous(EG(exception), exception);
+		} else {
+			EG(exception) = exception;
+		}
+		return FAILURE;
+	}
 
 	if (PS(session_vars)) {
 		zend_string_release_ex(PS(session_vars), 0);
