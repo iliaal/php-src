@@ -614,14 +614,27 @@ static zend_never_inline zval* zend_assign_to_typed_property_reference(zend_prop
 
 static zend_never_inline ZEND_COLD zval *zend_wrong_assign_to_variable_reference(zval *variable_ptr, zval *value_ptr, zend_refcounted **garbage_ptr OPLINE_DC EXECUTE_DATA_DC)
 {
-	zend_error(E_NOTICE, "Only variables should be assigned by reference");
-	if (UNEXPECTED(EG(exception) != NULL)) {
-		return &EG(uninitialized_zval);
-	}
+	zval result;
+	zend_reference *ref = Z_ISREF_P(variable_ptr) ? Z_REF_P(variable_ptr) : NULL;
 
+	if (ref) {
+		GC_ADDREF(ref);
+		ZVAL_REF(&result, ref);
+		variable_ptr = &result;
+	}
 	/* Use IS_TMP_VAR instead of IS_VAR to avoid ISREF check */
 	Z_TRY_ADDREF_P(value_ptr);
-	return zend_assign_to_variable_ex(variable_ptr, value_ptr, IS_TMP_VAR, EX_USES_STRICT_TYPES(), garbage_ptr);
+	variable_ptr = zend_assign_to_variable_ex(variable_ptr, value_ptr, IS_TMP_VAR, EX_USES_STRICT_TYPES(), garbage_ptr);
+	ZVAL_COPY(&result, variable_ptr);
+	if (ref) {
+		GC_DTOR(ref);
+	}
+	zval_ptr_dtor(value_ptr);
+	ZVAL_COPY_VALUE(value_ptr, &result);
+	if (EXPECTED(EG(exception) == NULL)) {
+		zend_error(E_NOTICE, "Only variables should be assigned by reference");
+	}
+	return value_ptr;
 }
 
 ZEND_API ZEND_COLD void ZEND_FASTCALL zend_cannot_pass_by_reference_ex(const zend_function *func, uint32_t arg_num)
