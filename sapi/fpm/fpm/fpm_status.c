@@ -505,11 +505,14 @@ int fpm_status_handle_request(void) /* {{{ */
 				}
 		}
 
+		zend_string *tmp_pool_string;
+		char *pool_string = fpm_status_escape(scoreboard_p->pool, encode_html, encode_json, &tmp_pool_string);
+
 		now_epoch = time(NULL);
 		if (has_start_time) {
 			strftime(time_buffer, sizeof(time_buffer) - 1, time_format, localtime(&scoreboard_p->start_epoch));
 			spprintf(&buffer, 0, short_syntax,
-					scoreboard_p->pool,
+					pool_string ? pool_string : scoreboard_p->pool,
 					PM2STR(scoreboard_p->pm),
 					time_buffer,
 					(unsigned long) (now_epoch - scoreboard_p->start_epoch),
@@ -526,7 +529,7 @@ int fpm_status_handle_request(void) /* {{{ */
 					scoreboard_p->memory_peak);
 		} else {
 			spprintf(&buffer, 0, short_syntax,
-					scoreboard_p->pool,
+					pool_string ? pool_string : scoreboard_p->pool,
 					PM2STR(scoreboard_p->pm),
 					(unsigned long) (now_epoch - scoreboard_p->start_epoch),
 					scoreboard_p->requests,
@@ -544,6 +547,9 @@ int fpm_status_handle_request(void) /* {{{ */
 
 		PUTS(buffer);
 		efree(buffer);
+		if (tmp_pool_string) {
+			zend_string_free(tmp_pool_string);
+		}
 		zend_string_release_ex(_GET_str, 0);
 
 		if (short_post) {
