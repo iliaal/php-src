@@ -751,10 +751,6 @@ static int lsapi_module_main(int show_source)
         act.sa_handler = lsapi_sigterm;
         (void)sigaction( SIGINT, &act, NULL);
         (void)sigaction( SIGQUIT, &act, NULL);
-        (void)sigaction( SIGILL, &act, NULL);
-        (void)sigaction( SIGABRT, &act, NULL);
-        (void)sigaction( SIGBUS, &act, NULL);
-        (void)sigaction( SIGSEGV, &act, NULL);
         (void)sigaction( SIGTERM, &act, NULL);
 
         clean_onexit = 0;
