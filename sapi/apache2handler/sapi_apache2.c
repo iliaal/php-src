@@ -80,18 +80,22 @@ php_apache_sapi_ub_write(const char *str, size_t str_length)
 {
 	request_rec *r;
 	php_struct *ctx;
-	int status;
+	size_t remaining = str_length;
 
 	ctx = SG(server_context);
 	r = ctx->r;
 
-	if (php_apache_request_interrupted(ctx)) {
-		return str_length;
-	}
-	status = ap_rwrite(str, str_length, r);
-	php_apache_resume_bailout(ctx);
-	if (status < 0) {
-		php_handle_aborted_connection();
+	while (remaining > 0 && !php_apache_request_interrupted(ctx)) {
+		int chunk = remaining > INT_MAX ? INT_MAX : (int) remaining;
+		int status = ap_rwrite(str, chunk, r);
+
+		php_apache_resume_bailout(ctx);
+		if (status <= 0) {
+			php_handle_aborted_connection();
+			break;
+		}
+		str += status;
+		remaining -= status;
 	}
 
 	return str_length; /* we always consume all the data passed to us. */
