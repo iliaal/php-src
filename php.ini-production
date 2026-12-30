@@ -408,9 +408,12 @@ expose_php = On
 ; Note: This directive is hardcoded to 0 for the CLI SAPI
 max_execution_time = 30
 
-; Maximum amount of time each script may spend parsing request data. It's a good
-; idea to limit this time on productions servers in order to eliminate unexpectedly
-; long running scripts.
+; Maximum amount of time PHP may spend parsing request data during request
+; startup. This isn't a timeout for receiving the request body, though. PHP
+; reads most bodies before this timer starts, and time spent blocked waiting
+; for a multipart upload may not count toward it either, so use the web
+; server's request timeouts, or FPM's request_terminate_timeout, to bound a
+; slow or incomplete body.
 ; Note: This directive is hardcoded to -1 for the CLI SAPI
 ; Default Value: -1 (Unlimited)
 ; Development Value: 60 (60 seconds)
