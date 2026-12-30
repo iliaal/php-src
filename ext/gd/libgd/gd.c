@@ -2419,6 +2419,17 @@ void gdImageCopy (gdImagePtr dst, gdImagePtr src, int dstX, int dstY, int srcX, 
 
 /* This function is a substitute for real alpha channel operations,
    so it doesn't pay attention to the alpha channel. */
+static int gd_merge_channel(double value)
+{
+	if (value < 0) {
+		return 0;
+	}
+	if (value > 255) {
+		return 255;
+	}
+	return (int) value;
+}
+
 void gdImageCopyMerge (gdImagePtr dst, gdImagePtr src, int dstX, int dstY, int srcX, int srcY, int w, int h, int pct)
 {
 	int c, dc;
@@ -2437,15 +2448,14 @@ void gdImageCopyMerge (gdImagePtr dst, gdImagePtr src, int dstX, int dstY, int s
 				tox++;
 				continue;
 			}
-			/* If it's the same image, mapping is trivial */
-			if (dst == src) {
+			dc = gdImageGetPixel(dst, tox, toy);
+			if (dst == src && (pct == 100 || c == dc)) {
 				nc = c;
 			} else {
-				dc = gdImageGetPixel(dst, tox, toy);
 
- 				ncR = (int)(gdImageRed (src, c) * (pct / 100.0) + gdImageRed (dst, dc) * ((100 - pct) / 100.0));
- 				ncG = (int)(gdImageGreen (src, c) * (pct / 100.0) + gdImageGreen (dst, dc) * ((100 - pct) / 100.0));
- 				ncB = (int)(gdImageBlue (src, c) * (pct / 100.0) + gdImageBlue (dst, dc) * ((100 - pct) / 100.0));
+ 				ncR = gd_merge_channel(gdImageRed (src, c) * (pct / 100.0) + gdImageRed (dst, dc) * ((100.0 - pct) / 100.0));
+ 				ncG = gd_merge_channel(gdImageGreen (src, c) * (pct / 100.0) + gdImageGreen (dst, dc) * ((100.0 - pct) / 100.0));
+ 				ncB = gd_merge_channel(gdImageBlue (src, c) * (pct / 100.0) + gdImageBlue (dst, dc) * ((100.0 - pct) / 100.0));
 
 				/* Find a reasonable color */
 				nc = gdImageColorResolve (dst, ncR, ncG, ncB);
@@ -2490,9 +2500,9 @@ void gdImageCopyMergeGray (gdImagePtr dst, gdImagePtr src, int dstX, int dstY, i
 				dc = gdImageGetPixel(dst, tox, toy);
 				g = (0.29900f * gdImageRed(dst, dc)) + (0.58700f * gdImageGreen(dst, dc)) + (0.11400f * gdImageBlue(dst, dc));
 
-				ncR = (int)(gdImageRed (src, c) * (pct / 100.0f) + g * ((100 - pct) / 100.0));
-				ncG = (int)(gdImageGreen (src, c) * (pct / 100.0f) + g * ((100 - pct) / 100.0));
-				ncB = (int)(gdImageBlue (src, c) * (pct / 100.0f) + g * ((100 - pct) / 100.0));
+				ncR = gd_merge_channel(gdImageRed (src, c) * (pct / 100.0f) + g * ((100.0 - pct) / 100.0));
+				ncG = gd_merge_channel(gdImageGreen (src, c) * (pct / 100.0f) + g * ((100.0 - pct) / 100.0));
+				ncB = gd_merge_channel(gdImageBlue (src, c) * (pct / 100.0f) + g * ((100.0 - pct) / 100.0));
 
 
 				/* First look for an exact match */
