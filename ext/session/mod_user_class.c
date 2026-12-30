@@ -146,14 +146,18 @@ PHP_METHOD(SessionHandler, create_sid)
 	ZEND_PARSE_PARAMETERS_NONE();
 
 	PS_SANITY_CHECK;
+	zend_string *id;
 	if (!PS(mod_user_is_open)) {
 		php_error_docref(NULL, E_WARNING, "Parent session handler is not open, defaulting to session_create_id()");
-		RETURN_STR(php_session_create_id(NULL));
+		id = php_session_create_id(NULL);
+	} else {
+		id = PS(default_mod)->s_create_sid(&PS(mod_data));
 	}
-
-	zend_string *id = PS(default_mod)->s_create_sid(&PS(mod_data));
 	if (UNEXPECTED(id == NULL)) {
-		zend_throw_error(NULL, "Failed to create session ID: %s (path: %s)", PS(mod)->s_name, ZSTR_VAL(PS(save_path)));
+		if (!EG(exception)) {
+			zend_throw_error(NULL, "Failed to create session ID: %s (path: %s)", PS(default_mod)->s_name, ZSTR_VAL(PS(save_path)));
+		}
+		RETURN_THROWS();
 	}
 
 	RETURN_STR(id);
