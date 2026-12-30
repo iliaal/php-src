@@ -395,7 +395,12 @@ zend.exception_string_param_max_len = 0
 ; Decides whether PHP may expose the fact that it is installed on the server
 ; (e.g. by adding its signature to the Web server header).  It is no security
 ; threat in any way, but it makes it possible to determine whether you use PHP
-; on your server or not.
+; on your server or not. Note that Apache builds its Server header once for
+; the whole server, so turning this off for one directory removes
+; X-Powered-By there but not the PHP version in Server. Turning expose_php
+; off in the server-wide php.ini removes both. Apache's ServerTokens
+; directive can also hide versions in the Server header, though it doesn't
+; affect X-Powered-By.
 ; https://php.net/expose-php
 expose_php = On
 
