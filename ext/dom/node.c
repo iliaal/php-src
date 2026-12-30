@@ -110,6 +110,7 @@ zend_result dom_node_node_name_read(dom_object *obj, zval *retval)
 			break;
 		case XML_PI_NODE:
 		case XML_ENTITY_DECL:
+		case XML_ELEMENT_DECL:
 		case XML_ENTITY_REF_NODE:
 		case XML_NOTATION_NODE:
 			ZVAL_STRING(retval, (const char *) nodep->name);
