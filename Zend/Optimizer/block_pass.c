@@ -1085,6 +1085,8 @@ static void assemble_code_blocks(zend_cfg *cfg, zend_op_array *op_array, zend_op
 					op_array->try_catch_array[j].finally_end = blocks[cfg->map[op_array->try_catch_array[i].finally_end]].start;
 				}
 				j++;
+			} else {
+				map[i] = (uint32_t)(j - 1);
 			}
 		}
 		if (i != j) {
@@ -1100,7 +1102,7 @@ static void assemble_code_blocks(zend_cfg *cfg, zend_op_array *op_array, zend_op
 				while (opline < end) {
 					if (opline->opcode == ZEND_FAST_RET &&
 					    opline->op2.num != (uint32_t)-1 &&
-					    opline->op2.num < (uint32_t)j) {
+					    opline->op2.num < (uint32_t)i) {
 						opline->op2.num = map[opline->op2.num];
 					}
 					opline++;
