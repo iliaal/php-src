@@ -2125,7 +2125,7 @@ consult the installation file that came with this distribution, or visit \n\
 			}
 
 			cmd_line_len = wcslen(cmd_line_tmp);
-			if (cmd_line_len > sizeof(cmd_line) - 1) {
+			if (cmd_line_len >= sizeof(cmd_line) / sizeof(cmd_line[0])) {
 				fprintf(stderr, "command line is too long\n");
 				goto parent_out;
 			}
