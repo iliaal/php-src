@@ -210,6 +210,11 @@ php_apache_sapi_read_post(char *buf, size_t count_bytes)
 	apr_bucket_brigade *brigade;
 	apr_status_t status;
 
+	if (php_apache_request_interrupted(ctx) || ctx->bailout) {
+		php_apache_resume_bailout(ctx);
+		return 0;
+	}
+
 	r = ctx->r;
 	brigade = ctx->brigade;
 	len = count_bytes;
