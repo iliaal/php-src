@@ -248,6 +248,13 @@ static int odbc_stmt_execute(pdo_stmt_t *stmt)
 				/* they passed in a string */
 				zend_ulong ulen;
 				convert_to_string(parameter);
+				if (EG(exception)) {
+					SQLCancel(S->stmt);
+					if (buf) {
+						efree(buf);
+					}
+					return 0;
+				}
 
 				switch (pdo_odbc_utf82ucs2(stmt, P->is_unicode,
 							Z_STRVAL_P(parameter),
@@ -487,7 +494,11 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 							return 0;
 						}
 
-						if (0 == php_stream_stat(stm, &sb)) {
+						int stat_rc = php_stream_stat(stm, &sb);
+						if (EG(exception)) {
+							return 0;
+						}
+						if (0 == stat_rc) {
 							if (P->outbuf) {
 								int len, amount;
 								char *ptr = P->outbuf;
@@ -521,6 +532,9 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 						}
 					} else {
 						convert_to_string(parameter);
+						if (EG(exception)) {
+							return 0;
+						}
 						if (P->outbuf) {
 							P->len = Z_STRLEN_P(parameter);
 							memcpy(P->outbuf, Z_STRVAL_P(parameter), P->len);
@@ -532,6 +546,9 @@ static int odbc_stmt_param_hook(pdo_stmt_t *stmt, struct pdo_bound_param_data *p
 					P->len = SQL_NULL_DATA;
 				} else {
 					convert_to_string(parameter);
+					if (EG(exception)) {
+						return 0;
+					}
 					if (P->outbuf) {
 						zend_ulong ulen;
 						switch (pdo_odbc_utf82ucs2(stmt, P->is_unicode,
