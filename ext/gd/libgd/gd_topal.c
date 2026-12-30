@@ -695,6 +695,7 @@ LOCAL (void)
       nim->green[icolor] = 255;
       nim->blue[icolor] = 255;
     }
+		nim->alpha[icolor] = gdAlphaOpaque;
 		nim->open[icolor] = 0;
 }
 
