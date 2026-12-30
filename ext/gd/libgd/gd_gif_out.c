@@ -130,6 +130,9 @@ static int _gdImageGifCtx(gdImagePtr im, gdIOCtxPtr out)
 {
 	gdImagePtr pim = 0, tim = im;
 	int interlace, BitsPerPixel;
+	if (im->sx > 65535 || im->sy > 65535) {
+		return 1;
+	}
 	interlace = im->interlace;
 	if (im->trueColor) {
 		/* Expensive, but the only way that produces an

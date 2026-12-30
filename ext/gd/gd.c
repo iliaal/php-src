@@ -1955,6 +1955,11 @@ PHP_FUNCTION(imagegif)
 
 	im = php_gd_libgdimageptr_from_zval_p(imgind);
 
+	if (gdImageSX(im) > 65535 || gdImageSY(im) > 65535) {
+		php_error_docref(NULL, E_WARNING, "Image dimensions must not exceed 65535x65535");
+		RETURN_FALSE;
+	}
+
 	ctx = create_output_context(to_zval, 2);
 	if (!ctx) {
 		RETURN_FALSE;
