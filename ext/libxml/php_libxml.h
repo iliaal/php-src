@@ -47,6 +47,7 @@ ZEND_BEGIN_MODULE_GLOBALS(libxml)
 	zend_llist *error_list;
 	zend_fcall_info_cache entity_loader_callback;
 	bool entity_loader_disabled;
+	xmlNsPtr orphan_ns;
 ZEND_END_MODULE_GLOBALS(libxml)
 
 typedef struct _libxml_doc_props {
