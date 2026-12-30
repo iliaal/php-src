@@ -132,10 +132,21 @@ PHP_FUNCTION(virtual)
 }
 /* }}} */
 
+static void php_apache_add_property_int64(zval *return_value, const char *name, apr_int64_t value)
+{
+	if (value >= ZEND_LONG_MIN && value <= ZEND_LONG_MAX) {
+		add_property_long(return_value, name, (zend_long) value);
+	} else {
+		add_property_double(return_value, name, (double) value);
+	}
+}
+
 #define ADD_LONG(name) \
 		add_property_long(return_value, #name, rr->name)
+#define ADD_INT64(name) \
+		php_apache_add_property_int64(return_value, #name, rr->name)
 #define ADD_TIME(name) \
-		add_property_long(return_value, #name, apr_time_sec(rr->name));
+		php_apache_add_property_int64(return_value, #name, apr_time_sec(rr->name))
 #define ADD_STRING(name) \
 		if (rr->name) add_property_string(return_value, #name, (char *) rr->name)
 
@@ -162,7 +173,7 @@ PHP_FUNCTION(apache_lookup_uri)
 		ADD_STRING(status_line);
 		ADD_STRING(method);
 		ADD_TIME(mtime);
-		ADD_LONG(clength);
+		ADD_INT64(clength);
 		ADD_STRING(range);
 		ADD_LONG(chunked);
 		ADD_STRING(content_type);
@@ -174,10 +185,9 @@ PHP_FUNCTION(apache_lookup_uri)
 		ADD_STRING(filename);
 		ADD_STRING(path_info);
 		ADD_STRING(args);
-		ADD_LONG(allowed);
-		ADD_LONG(sent_bodyct);
-		ADD_LONG(bytes_sent);
-		ADD_LONG(mtime);
+		ADD_INT64(allowed);
+		ADD_INT64(sent_bodyct);
+		ADD_INT64(bytes_sent);
 		ADD_TIME(request_time);
 
 		ap_destroy_sub_req(rr);
