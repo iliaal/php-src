@@ -143,6 +143,7 @@ typedef struct {
 	/* Whether all result sets have been fully consumed.
 	 * If this flag is not set, they need to be consumed during destruction. */
 	unsigned				done:1;
+	unsigned				is_persistent:1;
 } pdo_mysql_stmt;
 
 extern const pdo_driver_t pdo_mysql_driver;

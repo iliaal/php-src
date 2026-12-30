@@ -71,12 +71,18 @@ static int pdo_mysql_stmt_dtor(pdo_stmt_t *stmt) /* {{{ */
 	PDO_DBG_ENTER("pdo_mysql_stmt_dtor");
 	PDO_DBG_INF_FMT("stmt=%p", S->stmt);
 
+	bool valid_dbh = php_pdo_stmt_valid_db_obj_handle(stmt);
+	bool close_stmt = valid_dbh || stmt->database_object_handle == NULL;
+#ifdef PDO_USE_MYSQLND
+	close_stmt = true;
+#endif
+
 	pdo_mysql_free_result(S);
 	if (S->einfo.errmsg) {
-		pefree(S->einfo.errmsg, stmt->dbh->is_persistent);
+		pefree(S->einfo.errmsg, S->is_persistent);
 		S->einfo.errmsg = NULL;
 	}
-	if (S->stmt) {
+	if (close_stmt && S->stmt) {
 		mysql_stmt_close(S->stmt);
 		S->stmt = NULL;
 	}
@@ -93,7 +99,7 @@ static int pdo_mysql_stmt_dtor(pdo_stmt_t *stmt) /* {{{ */
 	}
 #endif
 
-	if (!S->done && php_pdo_stmt_valid_db_obj_handle(stmt)) {
+	if (!S->done && valid_dbh) {
 		while (mysql_more_results(S->H->server)) {
 			MYSQL_RES *res;
 			if (mysql_next_result(S->H->server) != 0) {
