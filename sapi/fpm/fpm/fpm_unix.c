@@ -39,6 +39,8 @@
 #include <selinux/selinux.h>
 #endif
 
+#include "php_network.h"
+
 #include "fpm.h"
 #include "fpm_conf.h"
 #include "fpm_cleanup.h"
@@ -666,8 +668,7 @@ int fpm_unix_init_main(void)
 		 */
 
 
-		struct timeval tv;
-		fd_set rfds;
+		php_pollfd pfd;
 		int ret;
 
 		if (pipe(fpm_globals.send_config_pipe) == -1) {
@@ -695,27 +696,36 @@ int fpm_unix_init_main(void)
 				 * the child is supposed to send 1 or 0 into the pipe to tell the parent
 				 * how it goes for it
 				 */
-				FD_ZERO(&rfds);
-				FD_SET(fpm_globals.send_config_pipe[0], &rfds);
-
-				tv.tv_sec = 10;
-				tv.tv_usec = 0;
+				pfd.fd = fpm_globals.send_config_pipe[0];
+				pfd.events = POLLIN;
+				pfd.revents = 0;
 
 				zlog(ZLOG_DEBUG, "The calling process is waiting for the master process to ping via fd=%d", fpm_globals.send_config_pipe[0]);
-				ret = select(fpm_globals.send_config_pipe[0] + 1, &rfds, NULL, NULL, &tv);
+				ret = php_poll2(&pfd, 1, 10000);
 				if (ret == -1) {
-					zlog(ZLOG_SYSERROR, "failed to select");
+					zlog(ZLOG_SYSERROR, "failed to poll");
 					exit(FPM_EXIT_SOFTWARE);
 				}
 				if (ret) { /* data available */
-					int readval;
-					ret = read(fpm_globals.send_config_pipe[0], &readval, sizeof(readval));
-					if (ret == -1) {
-						zlog(ZLOG_SYSERROR, "failed to read from pipe");
-						exit(FPM_EXIT_SOFTWARE);
+					int readval = 0;
+					size_t readlen = 0;
+
+					while (readlen < sizeof(readval)) {
+						ret = read(fpm_globals.send_config_pipe[0], (char *) &readval + readlen, sizeof(readval) - readlen);
+						if (ret == -1) {
+							if (errno == EINTR) {
+								continue;
+							}
+							zlog(ZLOG_SYSERROR, "failed to read from pipe");
+							exit(FPM_EXIT_SOFTWARE);
+						}
+						if (ret == 0) {
+							break;
+						}
+						readlen += ret;
 					}
 
-					if (ret == 0) {
+					if (readlen < sizeof(readval)) {
 						zlog(ZLOG_ERROR, "no data have been read from pipe");
 						exit(FPM_EXIT_SOFTWARE);
 					} else {
