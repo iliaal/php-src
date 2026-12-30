@@ -394,7 +394,7 @@ static int pdo_dblib_stmt_get_col(pdo_stmt_t *stmt, int colno, zval *zv, enum pd
 					DBDATEREC di;
 					DBDATEREC dt;
 
-					dbconvert(H->link, coltype, data, -1, SQLDATETIME, (LPBYTE) &dt, -1);
+					dbconvert(H->link, coltype, data, data_len, SQLDATETIME, (LPBYTE) &dt, -1);
 					dbdatecrack(H->link, &di, (DBDATETIME *) &dt);
 
 					dl = spprintf(&tmp_data, 20, "%04d-%02d-%02d %02d:%02d:%02d",
@@ -442,7 +442,9 @@ static int pdo_dblib_stmt_get_col(pdo_stmt_t *stmt, int colno, zval *zv, enum pd
 				}
 
 				case SQLUNIQUE: {
-					if (H->stringify_uniqueidentifier) {
+					if (data_len != 16) {
+						ZVAL_STRINGL(zv, (DBCHAR *) data, data_len);
+					} else if (H->stringify_uniqueidentifier) {
 						/* 36-char hex string representation */
 						tmp_data_len = 36;
 						tmp_data = safe_emalloc(tmp_data_len, sizeof(char), 1);
