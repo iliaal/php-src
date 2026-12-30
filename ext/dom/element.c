@@ -394,6 +394,7 @@ static xmlNodePtr dom_create_attribute(xmlNodePtr nodep, const char *name, const
 static void dom_check_register_attribute_id(xmlAttrPtr attr, php_libxml_ref_obj *document)
 {
 	dom_mark_ids_modified(document);
+	dom_invalidate_node_list_cache_for_attribute(document, attr);
 
 	if (attr->atype != XML_ATTRIBUTE_ID && attr->doc->type == XML_HTML_DOCUMENT_NODE && attr->ns == NULL && xmlStrEqual(attr->name, BAD_CAST "id")) {
 		/* To respect XML's ID behaviour, we only do this registration for HTML documents. */
@@ -761,6 +762,7 @@ static void dom_element_set_attribute_node_common(INTERNAL_FUNCTION_PARAMETERS, 
 	xmlAddChild(nodep, (xmlNodePtr) attrp);
 	if (!modern) {
 		dom_mark_ids_modified(intern->document);
+		dom_invalidate_node_list_cache_for_attribute(intern->document, attrp);
 		php_dom_reconcile_attribute_namespace_after_insertion(attrp);
 	} else {
 		dom_check_register_attribute_id(attrp, intern->document);

@@ -17,6 +17,8 @@ PHP                                                                        NEWS
     (Ilia Alshanetsky)
 
 - DOM:
+  . Fixed live class collections staying stale after a second attribute
+    mutation. (Ilia Alshanetsky)
   . Fixed crash when replaceChild() replaces the doctype with a node that is
     not a doctype. (Ilia Alshanetsky)
   . Fixed use-after-free reading entity references after the doctype was
