@@ -59,6 +59,12 @@ PHP 8.7 UPGRADE NOTES
     a Dom\Comment, and the HTML serializer now ends a processing instruction
     with "?>" instead of ">".
 
+- FPM:
+  . listen.mode must now be an octal mode no greater than 0777. Values such
+    as -1, 0668, 999 or 07777 are rejected at startup and by the config
+    test; previously they were parsed into an unintended socket mode, with
+    -1 giving a world-writable socket.
+
 - GD:
   . imagettftext(), imagefttext(), imagettfbbox() and imageftbbox() now throw
     a ValueError when $angle is not finite (NAN, INF or -INF). Previously, the

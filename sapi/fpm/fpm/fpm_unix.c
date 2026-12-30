@@ -165,10 +165,29 @@ static inline bool fpm_unix_check_group(struct fpm_worker_pool_s *wp, const char
 	return fpm_unix_get_group(wp, name, flags) != NULL;
 }
 
+static bool fpm_unix_parse_listen_mode(struct fpm_worker_pool_s *wp, int *mode)
+{
+	const char *name = wp->config->listen_mode;
+
+	if (wp->listen_address_domain != FPM_AF_UNIX || !name || !*name) {
+		return true;
+	}
+	errno = 0;
+	unsigned long value = strtoul(name, NULL, 8);
+	if (strspn(name, "01234567") != strlen(name) || errno == ERANGE || value > 0777) {
+		zlog(ZLOG_ERROR, "[pool %s] listen.mode '%s' is not a valid octal mode", wp->config->name, name);
+		return false;
+	}
+	*mode = (int) value;
+	return true;
+}
+
 bool fpm_unix_test_config(struct fpm_worker_pool_s *wp)
 {
 	struct fpm_worker_pool_config_s *config = wp->config;
+	int mode;
 	return (
+		fpm_unix_parse_listen_mode(wp, &mode) &&
 		fpm_unix_check_passwd(wp, config->user, ZLOG_ERROR) &&
 		fpm_unix_check_group(wp, config->group, ZLOG_ERROR) &&
 		fpm_unix_check_listen_address(wp, config->listen_address, ZLOG_SYSERROR) &&
@@ -194,8 +213,8 @@ int fpm_unix_resolve_socket_permissions(struct fpm_worker_pool_s *wp) /* {{{ */
 		return 0;
 	}
 
-	if (c->listen_mode && *c->listen_mode) {
-		wp->socket_mode = strtoul(c->listen_mode, 0, 8);
+	if (!fpm_unix_parse_listen_mode(wp, &wp->socket_mode)) {
+		return -1;
 	}
 
 #ifdef HAVE_FPM_ACL

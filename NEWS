@@ -44,6 +44,8 @@ PHP                                                                        NEWS
 - FPM:
   . Use recommended TYPE, HELP order for OpenMetrics metadata.
     (Marcel Hernandez)
+  . An invalid FPM listen.mode is now rejected instead of being parsed
+    into an unintended socket mode. (Ilia Alshanetsky)
 
 - FTP:
   . Improved performance of downloads in FTP_ASCII mode by writing each
