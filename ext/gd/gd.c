@@ -2913,12 +2913,16 @@ static void php_imagepolygon(INTERNAL_FUNCTION_PARAMETERS, int filled)
 
 	points = (gdPointPtr) safe_emalloc(npoints, sizeof(gdPoint), 0);
 
-	for (i = 0; i < npoints; i++) {
-		if ((var = zend_hash_index_find(Z_ARRVAL_P(POINTS), (i * 2))) != NULL) {
-			points[i].x = zval_get_long(var);
+	for (i = 0; i < npoints * 2; i++) {
+		if ((var = zend_hash_index_find(Z_ARRVAL_P(POINTS), i)) == NULL) {
+			efree(points);
+			zend_argument_value_error(2, "must have an element at index %d", i);
+			RETURN_THROWS();
 		}
-		if ((var = zend_hash_index_find(Z_ARRVAL_P(POINTS), (i * 2) + 1)) != NULL) {
-			points[i].y = zval_get_long(var);
+		if (i % 2 == 0) {
+			points[i / 2].x = zval_get_long(var);
+		} else {
+			points[i / 2].y = zval_get_long(var);
 		}
 	}
 
@@ -4176,6 +4180,9 @@ PHP_FUNCTION(imageaffine)
 					zend_argument_type_error(2, "contains invalid type for element %i", i);
 					RETURN_THROWS();
 			}
+		} else {
+			zend_argument_value_error(2, "must have an element at index %d", i);
+			RETURN_THROWS();
 		}
 	}
 
@@ -4342,6 +4349,9 @@ PHP_FUNCTION(imageaffinematrixconcat)
 					zend_argument_type_error(1, "contains invalid type for element %i", i);
 					RETURN_THROWS();
 			}
+		} else {
+			zend_argument_value_error(1, "must have an element at index %d", i);
+			RETURN_THROWS();
 		}
 
 		if ((tmp = zend_hash_index_find_deref(Z_ARRVAL_P(z_m2), i)) != NULL) {
@@ -4359,6 +4369,9 @@ PHP_FUNCTION(imageaffinematrixconcat)
 					zend_argument_type_error(2, "contains invalid type for element %i", i);
 					RETURN_THROWS();
 			}
+		} else {
+			zend_argument_value_error(2, "must have an element at index %d", i);
+			RETURN_THROWS();
 		}
 	}
 
