@@ -98,11 +98,57 @@ ZEND_API zend_class_entry *zend_get_exception_base(const zend_object *object) /*
 }
 /* }}} */
 
+static zend_object *zend_exception_get_previous(zend_object *exception)
+{
+	zval rv;
+	zval *previous = zend_read_property_ex(i_get_exception_base(exception), exception, ZSTR_KNOWN(ZEND_STR_PREVIOUS), 1, &rv);
+	ZVAL_DEREF(previous);
+	return Z_TYPE_P(previous) == IS_OBJECT ? Z_OBJ_P(previous) : NULL;
+}
+
+static size_t zend_exception_previous_chain_length(zend_object *exception, bool *cyclic)
+{
+	zend_object *slow = exception;
+	zend_object *fast = exception;
+	size_t length = 0;
+
+	*cyclic = false;
+	while ((fast = zend_exception_get_previous(fast)) != NULL) {
+		fast = zend_exception_get_previous(fast);
+		if (fast == NULL) {
+			break;
+		}
+		slow = zend_exception_get_previous(slow);
+		if (slow == fast) {
+			*cyclic = true;
+			break;
+		}
+	}
+
+	if (!*cyclic) {
+		for (zend_object *ex = exception; ex != NULL; ex = zend_exception_get_previous(ex)) {
+			length++;
+		}
+		return length;
+	}
+
+	slow = exception;
+	while (slow != fast) {
+		slow = zend_exception_get_previous(slow);
+		fast = zend_exception_get_previous(fast);
+		length++;
+	}
+	do {
+		fast = zend_exception_get_previous(fast);
+		length++;
+	} while (fast != slow);
+	return length;
+}
+
 void zend_exception_set_previous(zend_object *exception, zend_object *add_previous) /* {{{ */
 {
-	zval *previous, *ancestor, *ex;
-	zval  pv, zv, rv;
-	zend_class_entry *base_ce;
+	zval pv;
+	bool cyclic;
 
 	if (!exception || !add_previous) {
 		return;
@@ -118,32 +164,29 @@ void zend_exception_set_previous(zend_object *exception, zend_object *add_previo
 	ZEND_ASSERT(instanceof_function(add_previous->ce, zend_ce_throwable)
 		&& "Previous exception must implement Throwable");
 
-	ZVAL_OBJ(&pv, add_previous);
-	ZVAL_OBJ(&zv, exception);
-	ex = &zv;
-	do {
-		ancestor = zend_read_property_ex(i_get_exception_base(add_previous), add_previous, ZSTR_KNOWN(ZEND_STR_PREVIOUS), 1, &rv);
-		ZVAL_DEREF(ancestor);
-		while (Z_TYPE_P(ancestor) == IS_OBJECT) {
-			if (Z_OBJ_P(ancestor) == Z_OBJ_P(ex)) {
+	zend_exception_previous_chain_length(exception, &cyclic);
+	if (cyclic) {
+		OBJ_RELEASE(add_previous);
+		return;
+	}
+	size_t add_previous_length = zend_exception_previous_chain_length(add_previous, &cyclic);
+
+	zend_object *tail = exception;
+	for (zend_object *ex = exception; ex != NULL; ex = zend_exception_get_previous(ex)) {
+		tail = ex;
+		zend_object *other = add_previous;
+		for (size_t i = 0; i < add_previous_length; i++) {
+			if (other == ex) {
 				OBJ_RELEASE(add_previous);
 				return;
 			}
-			ancestor = zend_read_property_ex(i_get_exception_base(Z_OBJ_P(ancestor)), Z_OBJ_P(ancestor), ZSTR_KNOWN(ZEND_STR_PREVIOUS), 1, &rv);
-			ZVAL_DEREF(ancestor);
+			other = zend_exception_get_previous(other);
 		}
-		base_ce = i_get_exception_base(Z_OBJ_P(ex));
-		previous = zend_read_property_ex(base_ce, Z_OBJ_P(ex), ZSTR_KNOWN(ZEND_STR_PREVIOUS), 1, &rv);
-		ZVAL_DEREF(previous);
-		if (Z_TYPE_P(previous) == IS_NULL) {
-			zend_update_property_ex(base_ce, Z_OBJ_P(ex), ZSTR_KNOWN(ZEND_STR_PREVIOUS), &pv);
-			GC_DELREF(add_previous);
-			return;
-		}
-		ex = previous;
-	} while (Z_OBJ_P(ex) != add_previous);
+	}
 
-	OBJ_RELEASE(add_previous);
+	ZVAL_OBJ(&pv, add_previous);
+	zend_update_property_ex(i_get_exception_base(tail), tail, ZSTR_KNOWN(ZEND_STR_PREVIOUS), &pv);
+	GC_DELREF(add_previous);
 }
 /* }}} */
 
