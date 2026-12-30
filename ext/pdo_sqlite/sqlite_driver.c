@@ -519,6 +519,10 @@ static int php_sqlite3_collation_callback(void *context, int string1_len, const 
 	zval retval;
 	struct pdo_sqlite_collation *collation = (struct pdo_sqlite_collation*) context;
 
+	if (!EG(active)) {
+		return 0;
+	}
+
 	/* Prepare the arguments. */
 	ZVAL_STRINGL(&zargs[0], (char *) string1, string1_len);
 	ZVAL_STRINGL(&zargs[1], (char *) string2, string2_len);
@@ -530,10 +534,12 @@ static int php_sqlite3_collation_callback(void *context, int string1_len, const 
 
 	if (!Z_ISUNDEF(retval)) {
 		if (Z_TYPE(retval) != IS_LONG) {
-			zend_string *func_name = get_active_function_or_method_name();
-			zend_type_error("%s(): Return value of the collation callback must be of type int, %s returned",
-				ZSTR_VAL(func_name), zend_zval_value_name(&retval));
-			zend_string_release(func_name);
+			if (zend_is_executing()) {
+				zend_string *func_name = get_active_function_or_method_name();
+				zend_type_error("%s(): Return value of the collation callback must be of type int, %s returned",
+					ZSTR_VAL(func_name), zend_zval_value_name(&retval));
+				zend_string_release(func_name);
+			}
 			zval_ptr_dtor(&retval);
 			return FAILURE;
 		}
@@ -864,6 +870,10 @@ static int authorizer(void *autharg, int access_type, const char *arg1, const ch
 		return SQLITE_OK;
 	}
 
+	if (!EG(active)) {
+		return SQLITE_DENY;
+	}
+
 	/* call userland authorizer callback, if set */
 	zval retval;
 	zval argv[5];
@@ -881,18 +891,22 @@ static int authorizer(void *autharg, int access_type, const char *arg1, const ch
 		ZEND_ASSERT(EG(exception));
 	} else {
 		if (Z_TYPE(retval) != IS_LONG) {
-			zend_string *func_name = get_active_function_or_method_name();
-			zend_type_error("%s(): Return value of the authorizer callback must be of type int, %s returned",
-				ZSTR_VAL(func_name), zend_zval_value_name(&retval));
-			zend_string_release(func_name);
+			if (zend_is_executing()) {
+				zend_string *func_name = get_active_function_or_method_name();
+				zend_type_error("%s(): Return value of the authorizer callback must be of type int, %s returned",
+					ZSTR_VAL(func_name), zend_zval_value_name(&retval));
+				zend_string_release(func_name);
+			}
 		} else {
 			authreturn = Z_LVAL(retval);
 
 			if (authreturn != SQLITE_OK && authreturn != SQLITE_IGNORE && authreturn != SQLITE_DENY) {
-				zend_string *func_name = get_active_function_or_method_name();
-				zend_value_error("%s(): Return value of the authorizer callback must be one of Pdo\\Sqlite::OK, Pdo\\Sqlite::DENY, or Pdo\\Sqlite::IGNORE",
-					ZSTR_VAL(func_name));
-				zend_string_release(func_name);
+				if (zend_is_executing()) {
+					zend_string *func_name = get_active_function_or_method_name();
+					zend_value_error("%s(): Return value of the authorizer callback must be one of Pdo\\Sqlite::OK, Pdo\\Sqlite::DENY, or Pdo\\Sqlite::IGNORE",
+						ZSTR_VAL(func_name));
+					zend_string_release(func_name);
+				}
 				authreturn = SQLITE_DENY;
 			}
 		}
