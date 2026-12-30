@@ -97,9 +97,19 @@ static size_t (*php_output_direct)(const char *str, size_t str_len) = php_output
 /* }}} */
 
 /* {{{ void php_output_header(void) */
-static void php_output_header(void)
+static bool php_output_header(void)
 {
+	if (OG(header_exception)) {
+		if (EG(exception) == OG(header_exception)) {
+			return false;
+		}
+		zend_object *header_exception = OG(header_exception);
+		OG(header_exception) = NULL;
+		zend_object_release(header_exception);
+	}
 	if (!SG(headers_sent)) {
+		bool had_exception = EG(exception) != NULL;
+
 		if (!OG(output_start_filename)) {
 			if (zend_is_compiling()) {
 				OG(output_start_filename) = zend_get_compiled_filename();
@@ -117,9 +127,27 @@ static void php_output_header(void)
 #endif
 		}
 		if (!php_header()) {
+			if (!had_exception && EG(exception)) {
+				OG(header_exception) = EG(exception);
+				GC_ADDREF(OG(header_exception));
+				if (OG(output_start_filename)) {
+					zend_string_release(OG(output_start_filename));
+					OG(output_start_filename) = NULL;
+					OG(output_start_lineno) = 0;
+				}
+				return false;
+			}
 			OG(flags) |= PHP_OUTPUT_DISABLED;
+			return false;
 		}
+		if (!had_exception && EG(exception)) {
+			OG(header_exception) = EG(exception);
+			GC_ADDREF(OG(header_exception));
+			return false;
+		}
+		return true;
 	}
+	return true;
 }
 /* }}} */
 
@@ -176,7 +204,14 @@ PHPAPI void php_output_deactivate(void)
 	php_output_handler **handler = NULL;
 
 	if ((OG(flags) & PHP_OUTPUT_ACTIVATED)) {
-		php_output_header();
+		if (!php_output_header() && !SG(headers_sent)) {
+			if (OG(header_exception)) {
+				zend_object *header_exception = OG(header_exception);
+				OG(header_exception) = NULL;
+				zend_object_release(header_exception);
+			}
+			php_header();
+		}
 
 		OG(flags) ^= PHP_OUTPUT_ACTIVATED;
 		OG(active) = NULL;
@@ -199,6 +234,11 @@ PHPAPI void php_output_deactivate(void)
 	if (OG(output_start_filename)) {
 		zend_string_release(OG(output_start_filename));
 		OG(output_start_filename) = NULL;
+	}
+	if (OG(header_exception)) {
+		zend_object *header_exception = OG(header_exception);
+		OG(header_exception) = NULL;
+		zend_object_release(header_exception);
 	}
 }
 /* }}} */
@@ -1122,9 +1162,11 @@ static inline void php_output_op(int op, const char *str, size_t len)
 	}
 
 	if (context.out.data && context.out.used) {
-		php_output_header();
-
-		if (!(OG(flags) & PHP_OUTPUT_DISABLED)) {
+		if (!SG(headers_sent) && !context.out.free) {
+			context.out.data = estrndup(context.out.data, context.out.used);
+			context.out.free = 1;
+		}
+		if (php_output_header() && !(OG(flags) & PHP_OUTPUT_DISABLED)) {
 #if PHP_OUTPUT_DEBUG
 			fprintf(stderr, "::: sapi_write('%s', %zu)\n", context.out.data, context.out.used);
 #endif

@@ -1751,6 +1751,9 @@ PHP_FUNCTION(litespeed_finish_request)
 
     php_output_end_all();
     php_header();
+    if (EG(exception) && !SG(headers_sent)) {
+        RETURN_THROWS();
+    }
 
     if (LSAPI_End_Response() != -1) {
         RETURN_TRUE;

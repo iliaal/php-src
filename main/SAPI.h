@@ -133,6 +133,9 @@ typedef struct _sapi_globals_struct {
 	int64_t read_post_bytes;
 	bool post_read;
 	bool headers_sent;
+	bool in_header_callback;
+	bool nested_header_send_attempted;
+	zend_result nested_header_send_result;
 	bool sapi_started;
 	int options;
 	zend_stat_t global_stat;

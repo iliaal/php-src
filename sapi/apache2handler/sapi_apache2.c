@@ -374,7 +374,9 @@ php_apache_sapi_flush(void *server_context)
 
 	r = ctx->r;
 
-	sapi_send_headers();
+	if (sapi_send_headers() == FAILURE) {
+		return;
+	}
 
 	r->status = SG(sapi_headers).http_response_code;
 	SG(headers_sent) = 1;
