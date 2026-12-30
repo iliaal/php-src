@@ -15,22 +15,15 @@
 
 #include <X11/xpm.h>
 
-gdImagePtr gdImageCreateFromXpm (char *filename)
+static gdImagePtr gd_image_create_from_xpm_image(XpmImage image, XpmInfo info)
 {
-	XpmInfo info = {0};
-	XpmImage image;
 	int i, j, k, number;
 	char buf[5];
 	gdImagePtr im = 0;
 	int *pointer;
 	int red = 0, green = 0, blue = 0;
 	int *colors;
-	int ret;
 
-	ret = XpmReadFileToXpmImage(filename, &image, &info);
-	if (ret != XpmSuccess) {
-		return 0;
-	}
 	number = image.ncolors;
 	for(i = 0; i < number; i++) {
 		if (!image.colorTable[i].c_color) {
@@ -135,5 +128,41 @@ gdImagePtr gdImageCreateFromXpm (char *filename)
 	XpmFreeXpmImage(&image);
 	XpmFreeXpmInfo(&info);
 	return im;
+}
+
+gdImagePtr gdImageCreateFromXpm (char *filename)
+{
+	XpmInfo info = {0};
+	XpmImage image;
+
+	if (XpmReadFileToXpmImage(filename, &image, &info) != XpmSuccess) {
+		return 0;
+	}
+	return gd_image_create_from_xpm_image(image, info);
+}
+
+gdImagePtr gdImageCreateFromXpmCtx(gdIOCtxPtr ctx)
+{
+	XpmInfo info = {0};
+	XpmImage image;
+	char *buffer = NULL;
+	size_t size = 0;
+	int n;
+
+	do {
+		buffer = gdRealloc(buffer, size + 8192);
+		n = gdGetBuf(buffer + size, 8191, ctx);
+		if (n > 0) {
+			size += n;
+		}
+	} while (n > 0);
+	buffer[size] = '\0';
+
+	if (XpmCreateXpmImageFromBuffer(buffer, &image, &info) != XpmSuccess) {
+		gdFree(buffer);
+		return 0;
+	}
+	gdFree(buffer);
+	return gd_image_create_from_xpm_image(image, info);
 }
 #endif
