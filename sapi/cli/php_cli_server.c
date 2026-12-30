@@ -191,7 +191,7 @@ typedef struct php_cli_server_client {
 typedef struct php_cli_server {
 	php_socket_t server_sock;
 	php_cli_server_poller poller;
-	int is_running;
+	volatile sig_atomic_t is_running;
 	char *host;
 	int port;
 	int address_family;
@@ -2420,7 +2420,22 @@ static void php_cli_server_dtor(php_cli_server *server) /* {{{ */
 		for (php_cli_server_worker = 0;
 			 php_cli_server_worker < php_cli_server_workers_max;
 			 php_cli_server_worker++) {
+			pid_t worker_pid = php_cli_server_workers[php_cli_server_worker];
+			if (worker_pid > 0 && waitpid(worker_pid, NULL, WNOHANG) == 0) {
+				kill(worker_pid, SIGINT);
+			} else {
+				php_cli_server_workers[php_cli_server_worker] = 0;
+			}
+		}
+
+		for (php_cli_server_worker = 0;
+			 php_cli_server_worker < php_cli_server_workers_max;
+			 php_cli_server_worker++) {
 			 int php_cli_server_worker_status;
+
+			 if (php_cli_server_workers[php_cli_server_worker] <= 0) {
+				 continue;
+			 }
 
 			 do {
 				if (waitpid(php_cli_server_workers[php_cli_server_worker],
