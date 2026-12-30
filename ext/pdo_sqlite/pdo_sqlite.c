@@ -343,14 +343,16 @@ PHP_METHOD(Pdo_Sqlite, setAuthorizer)
 	PDO_CONSTRUCT_CHECK_WITH_CLEANUP(free_fcc);
 	pdo_sqlite_db_handle *db_handle = (pdo_sqlite_db_handle *) dbh->driver_data;
 
-	/* Clear previously set callback */
-	if (ZEND_FCC_INITIALIZED(db_handle->authorizer_fcc)) {
-		zend_fcc_dtor(&db_handle->authorizer_fcc);
-	}
+	zend_fcall_info_cache old_fcc = db_handle->authorizer_fcc;
+	db_handle->authorizer_fcc = empty_fcall_info_cache;
 
 	/* Only enable userland authorizer if argument is not NULL */
 	if (ZEND_FCI_INITIALIZED(fci)) {
 		zend_fcc_dup(&db_handle->authorizer_fcc, &fcc);
+	}
+
+	if (ZEND_FCC_INITIALIZED(old_fcc)) {
+		zend_fcc_dtor(&old_fcc);
 	}
 
 	return;

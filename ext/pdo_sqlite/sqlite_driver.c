@@ -104,8 +104,10 @@ static void pdo_sqlite_cleanup_callbacks(pdo_sqlite_db_handle *H)
 {
 	struct pdo_sqlite_func *func;
 
-	if (ZEND_FCC_INITIALIZED(H->authorizer_fcc)) {
-		zend_fcc_dtor(&H->authorizer_fcc);
+	while (ZEND_FCC_INITIALIZED(H->authorizer_fcc)) {
+		zend_fcall_info_cache fcc = H->authorizer_fcc;
+		H->authorizer_fcc = empty_fcall_info_cache;
+		zend_fcc_dtor(&fcc);
 	}
 
 	while (H->funcs) {
