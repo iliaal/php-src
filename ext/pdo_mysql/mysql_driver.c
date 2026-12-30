@@ -236,6 +236,7 @@ static bool mysql_handle_preparer(pdo_dbh_t *dbh, zend_string *sql, pdo_stmt_t *
 		S->params = ecalloc(S->num_params, sizeof(MYSQL_BIND));
 		S->in_null = ecalloc(S->num_params, sizeof(my_bool));
 		S->in_length = ecalloc(S->num_params, sizeof(zend_ulong));
+		S->in_values = ecalloc(S->num_params, sizeof(zval));
 #endif
 	}
 	dbh->alloc_own_columns = 1;
