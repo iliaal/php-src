@@ -462,6 +462,16 @@ static int php_apache2_startup(sapi_module_struct *sapi_module)
 	return php_module_startup(sapi_module, &php_apache_module);
 }
 
+static int php_apache_sapi_activate(void)
+{
+	php_struct *ctx = SG(server_context);
+
+	if (ctx) {
+		SG(request_info).proto_num = ctx->r->proto_num;
+	}
+	return SUCCESS;
+}
+
 static sapi_module_struct apache2_sapi_module = {
 	"apache2handler",
 	"Apache 2 Handler",
@@ -469,7 +479,7 @@ static sapi_module_struct apache2_sapi_module = {
 	php_apache2_startup,				/* startup */
 	php_module_shutdown_wrapper,			/* shutdown */
 
-	NULL,						/* activate */
+	php_apache_sapi_activate,		/* activate */
 	NULL,						/* deactivate */
 
 	php_apache_sapi_ub_write,			/* unbuffered write */
@@ -598,7 +608,6 @@ static int php_apache_request_ctor(request_rec *r, php_struct *ctx)
 	SG(request_info).content_type = apr_table_get(r->headers_in, "Content-Type");
 	SG(request_info).query_string = apr_pstrdup(r->pool, r->args);
 	SG(request_info).request_method = r->method;
-	SG(request_info).proto_num = r->proto_num;
 	SG(request_info).request_uri = apr_pstrdup(r->pool, r->uri);
 	SG(request_info).path_translated = apr_pstrdup(r->pool, r->filename);
 	r->no_local_copy = 1;
