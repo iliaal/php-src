@@ -53,6 +53,50 @@ static inline void fpm_sockets_get_env_name(char *envname, size_t envname_length
 }
 /* }}} */
 
+static char *fpm_sockets_escape_key(const char *key)
+{
+	char *escaped = malloc(strlen(key) * 2 + 1);
+	char *out = escaped;
+
+	if (!escaped) {
+		return NULL;
+	}
+	for (; *key; key++) {
+		if (*key == '\\' || *key == ',' || *key == '=') {
+			*out++ = '\\';
+		}
+		*out++ = *key;
+	}
+	*out = '\0';
+	return escaped;
+}
+
+static char *fpm_sockets_find_unescaped(char *s, char c)
+{
+	for (; *s; s++) {
+		if (*s == '\\' && s[1]) {
+			s++;
+		} else if (*s == c) {
+			return s;
+		}
+	}
+	return NULL;
+}
+
+static void fpm_sockets_unescape_key(char *dst, size_t dst_size, const char *src, size_t src_len)
+{
+	size_t i, j = 0;
+
+	for (i = 0; i < src_len && j + 1 < dst_size; i++) {
+		if (src[i] == '\\' && i + 1 < src_len
+				&& (src[i + 1] == '\\' || src[i + 1] == ',' || src[i + 1] == '=')) {
+			i++;
+		}
+		dst[j++] = src[i];
+	}
+	dst[j] = '\0';
+}
+
 static void fpm_sockets_cleanup(int which, void *arg) /* {{{ */
 {
 	unsigned i;
@@ -62,7 +106,18 @@ static void fpm_sockets_cleanup(int which, void *arg) /* {{{ */
 	char envname[32];
 	char *env_value = 0;
 	int p = 0;
+	bool escaped = false;
 	struct listening_socket_s *ls = sockets_list.data;
+
+	if (which == FPM_CLEANUP_PARENT_EXEC) {
+		for (i = 0; i < sockets_list.used; i++, ls++) {
+			if (strpbrk(ls->key, ",=")) {
+				escaped = true;
+				break;
+			}
+		}
+		ls = sockets_list.data;
+	}
 
 	for (i = 0; i < sockets_list.used; i++, ls++) {
 		if (which != FPM_CLEANUP_PARENT_EXEC) {
@@ -70,12 +125,21 @@ static void fpm_sockets_cleanup(int which, void *arg) /* {{{ */
 		} else { /* on PARENT EXEC we want socket fds to be inherited through environment variable */
 			char fd[32];
 			char *tmpenv_value;
+			char *key = escaped ? fpm_sockets_escape_key(ls->key) : strdup(ls->key);
+			size_t env_size;
 			snprintf(fd, sizeof(fd), "%d", ls->sock);
 
+			if (!key) {
+				zlog(ZLOG_SYSERROR, "failure to inherit data on parent exec for socket `%s` due to memory allocation failure", ls->key);
+				free(ls->key);
+				break;
+			}
 			socket_set_buf = (i % FPM_ENV_SOCKET_SET_SIZE == 0 && i) ? 1 : 0;
-			tmpenv_value = realloc(env_value, p + (p ? 1 : 0) + strlen(ls->key) + 1 + strlen(fd) + socket_set_buf + 1);
+			env_size = p + (p ? 1 : 0) + strlen(key) + 1 + strlen(fd) + socket_set_buf + 1;
+			tmpenv_value = realloc(env_value, env_size);
 			if (!tmpenv_value) {
 				zlog(ZLOG_SYSERROR, "failure to inherit data on parent exec for socket `%s` due to memory allocation failure", ls->key);
+				free(key);
 				free(ls->key);
 				break;
 			}
@@ -90,8 +154,9 @@ static void fpm_sockets_cleanup(int which, void *arg) /* {{{ */
 				}
 			}
 
-			p += sprintf(env_value + p + socket_set_buf, "%s%s=%s", (p && !socket_set_buf) ? "," : "", ls->key, fd);
+			p += snprintf(env_value + p + socket_set_buf, env_size - p - socket_set_buf, "%s%s=%s", (p && !socket_set_buf) ? "," : "", key, fd);
 			p += socket_set_buf;
+			free(key);
 		}
 
 		if (which == FPM_CLEANUP_PARENT_EXIT_MAIN) {
@@ -109,6 +174,11 @@ static void fpm_sockets_cleanup(int which, void *arg) /* {{{ */
 		}
 		fpm_sockets_get_env_name(envname, sizeof(envname), socket_set_count);
 		unsetenv(envname);
+		if (escaped) {
+			setenv("FPM_SOCKETS_ESCAPED", "1", 1);
+		} else {
+			unsetenv("FPM_SOCKETS_ESCAPED");
+		}
 		free(env_value);
 	}
 
@@ -442,6 +512,7 @@ int fpm_sockets_init_main(void)
 	char envname[32];
 	char sockpath[256];
 	char *inherited;
+	bool escaped = getenv("FPM_SOCKETS_ESCAPED") != NULL;
 	struct listening_socket_s *ls;
 
 	if (0 == fpm_array_init(&sockets_list, sizeof(struct listening_socket_s), 10)) {
@@ -463,7 +534,7 @@ int fpm_sockets_init_main(void)
 		}
 
 		while (inherited && *inherited) {
-			char *comma = strchr(inherited, ',');
+			char *comma = escaped ? fpm_sockets_find_unescaped(inherited, ',') : strchr(inherited, ',');
 			int type, fd_no;
 			char *eq;
 
@@ -471,15 +542,15 @@ int fpm_sockets_init_main(void)
 				*comma = '\0';
 			}
 
-			eq = strchr(inherited, '=');
+			eq = escaped ? fpm_sockets_find_unescaped(inherited, '=') : strchr(inherited, '=');
 			if (eq) {
-				int sockpath_len = eq - inherited;
-				if (sockpath_len > 255) {
-					/* this should never happen as UDS limit is lower */
-					sockpath_len = 255;
+				if (escaped) {
+					fpm_sockets_unescape_key(sockpath, sizeof(sockpath), inherited, eq - inherited);
+				} else {
+					size_t sockpath_len = MIN((size_t) (eq - inherited), sizeof(sockpath) - 1);
+					memcpy(sockpath, inherited, sockpath_len);
+					sockpath[sockpath_len] = '\0';
 				}
-				memcpy(sockpath, inherited, sockpath_len);
-				sockpath[sockpath_len] = '\0';
 				fd_no = atoi(eq + 1);
 				type = fpm_sockets_domain_from_address(sockpath);
 				zlog(ZLOG_NOTICE, "using inherited socket fd=%d, \"%s\"", fd_no, sockpath);
