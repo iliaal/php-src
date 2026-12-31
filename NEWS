@@ -19,6 +19,8 @@ PHP                                                                        NEWS
   . Fixed imagepng(), imagewebp(), imageavif() and imagejpeg() truncating the
     target file when the quality or speed argument is invalid.
     (Ilia Alshanetsky)
+  . Fixed imagefilltoborder() overflowing the stack on tall images or with a
+    clip rectangle that is smaller than the image. (Ilia Alshanetsky)
 
 - MBString:
   . Fixed use-after-free when the callback of mb_ereg_replace_callback()
