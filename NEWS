@@ -2,6 +2,10 @@ PHP                                                                        NEWS
 |||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||
 ?? ??? ????, PHP 8.6.3
 
+- Core:
+  . Fixed a crash when the same partial application is applied to a function
+    and to a closure of that function. (Ilia Alshanetsky)
+
 - GD:
   . Fixed imagepng(), imagewebp(), imageavif() and imagejpeg() truncating the
     target file when the quality or speed argument is invalid.
@@ -14,6 +18,7 @@ PHP                                                                        NEWS
 - Standard:
   . Fixed bug GH-25611 (Io\Poll\Context shares its backend with a forked
     child). (David Carlier, alies-dev)
+
 
 14 Jan 2027, PHP 8.6.2
 

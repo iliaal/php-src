@@ -1048,9 +1048,15 @@ static const zend_op_array *zp_get_op_array(zval *this_ptr, zend_function *funct
 		const zend_op_array *declaring_op_array, void **cache_slot,
 		zend_string *pfa_name, uint32_t flags, uint32_t const_args) {
 
-	if (EXPECTED(function->type == ZEND_INTERNAL_FUNCTION
-					? cache_slot[0] == function
-					: cache_slot[0] == function->op_array.opcodes)) {
+	/* Identify the function in the same way as zend_accel_pfa_key(). The op_array
+	 * generated for a closure also binds the closure itself, so it can not be
+	 * shared with the function that the closure wraps. */
+	const void *cache_key = (function->common.fn_flags & ZEND_ACC_CLOSURE)
+			&& function->type == ZEND_USER_FUNCTION
+		? (const void*)function->op_array.opcodes
+		: (const void*)function;
+
+	if (EXPECTED(cache_slot[0] == cache_key)) {
 		ZEND_ASSERT(!(function->common.fn_flags & ZEND_ACC_NEVER_CACHE));
 		return cache_slot[1];
 	}
@@ -1065,9 +1071,7 @@ static const zend_op_array *zp_get_op_array(zval *this_ptr, zend_function *funct
 	}
 
 	if (EXPECTED(op_array) && !(function->common.fn_flags & ZEND_ACC_NEVER_CACHE)) {
-		cache_slot[0] = function->type == ZEND_INTERNAL_FUNCTION
-			? (void*)function
-			: (void*)function->op_array.opcodes;
+		cache_slot[0] = (void*)cache_key;
 		cache_slot[1] = (zend_op_array*)op_array;
 	}
 
