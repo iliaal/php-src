@@ -34,6 +34,7 @@ typedef struct _zend_closure {
 	zval              this_ptr;
 	zend_class_entry *called_scope;
 	zif_handler       orig_internal_handler;
+	zend_object      *static_vars_owner;
 } zend_closure;
 
 /* non-static since it needs to be referenced */
@@ -179,6 +180,7 @@ ZEND_METHOD(Closure, call)
 		fake_closure->std.gc.u.type_info = GC_NULL;
 		ZVAL_UNDEF(&fake_closure->this_ptr);
 		fake_closure->called_scope = NULL;
+		fake_closure->static_vars_owner = closure->static_vars_owner ? closure->static_vars_owner : &closure->std;
 		my_function = &fake_closure->func;
 		if (ZEND_USER_CODE(closure->func.type)) {
 			memcpy(my_function, &closure->func, sizeof(zend_op_array));
@@ -438,6 +440,14 @@ ZEND_METHOD(Closure, getCurrent)
 		if (Z_ISUNDEF(fake_closure->this_ptr)) {
 			zend_create_closure(&fake_closure->this_ptr, prev_ex->func,
 				prev_ex->func->common.scope, zend_get_called_scope(prev_ex), &prev_ex->This);
+			zend_closure *closure = (zend_closure *) Z_OBJ(fake_closure->this_ptr);
+			if (ZEND_USER_CODE(closure->func.type) && closure->func.op_array.static_variables) {
+				zend_destroy_static_vars(&closure->func.op_array);
+				ZEND_MAP_PTR_INIT(closure->func.op_array.static_variables_ptr,
+					ZEND_MAP_PTR_GET(prev_ex->func->op_array.static_variables_ptr));
+				closure->static_vars_owner = fake_closure->static_vars_owner;
+				GC_ADDREF(closure->static_vars_owner);
+			}
 		}
 		obj = Z_OBJ(fake_closure->this_ptr);
 	}
@@ -552,7 +562,7 @@ static void zend_closure_free_storage(zend_object *object) /* {{{ */
 
 	if (closure->func.type == ZEND_USER_FUNCTION) {
 		/* We don't own the static variables of fake closures. */
-		if (!(closure->func.op_array.fn_flags & ZEND_ACC_FAKE_CLOSURE)) {
+		if (!(closure->func.op_array.fn_flags & ZEND_ACC_FAKE_CLOSURE) && !closure->static_vars_owner) {
 			zend_destroy_static_vars(&closure->func.op_array);
 		}
 		destroy_op_array(&closure->func.op_array);
@@ -562,6 +572,9 @@ static void zend_closure_free_storage(zend_object *object) /* {{{ */
 
 	if (Z_TYPE(closure->this_ptr) != IS_UNDEF) {
 		zval_ptr_dtor(&closure->this_ptr);
+	}
+	if (closure->static_vars_owner) {
+		OBJ_RELEASE(closure->static_vars_owner);
 	}
 }
 /* }}} */
@@ -714,6 +727,14 @@ static HashTable *zend_closure_get_debug_info(zend_object *object, int *is_temp)
 static HashTable *zend_closure_get_gc(zend_object *obj, zval **table, int *n) /* {{{ */
 {
 	zend_closure *closure = (zend_closure *)obj;
+
+	if (closure->static_vars_owner) {
+		zend_get_gc_buffer *gc_buffer = zend_get_gc_buffer_create();
+		zend_get_gc_buffer_add_zval(gc_buffer, &closure->this_ptr);
+		zend_get_gc_buffer_add_obj(gc_buffer, closure->static_vars_owner);
+		zend_get_gc_buffer_use(gc_buffer, table, n);
+		return NULL;
+	}
 
 	*table = Z_TYPE(closure->this_ptr) != IS_NULL ? &closure->this_ptr : NULL;
 	*n = Z_TYPE(closure->this_ptr) != IS_NULL ? 1 : 0;
